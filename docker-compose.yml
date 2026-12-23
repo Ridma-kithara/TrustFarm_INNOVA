@@ -1,3 +1,5 @@
+name: trustfarm_innova2026
+
 services:
   db:
     image: postgres:16
@@ -91,3 +93,4 @@ services:
 
 volumes:
   pgdata:
+    name: trustfarm_innova2026_pgdata

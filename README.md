@@ -14,7 +14,7 @@ ESP32 sensors ──MQTT──> Mosquitto ──> backend (FastAPI) ──HTTP�
 | `backend/` | Auth/roles, MQTT ingest, pipeline, energy management, REST | Python, FastAPI, SQLAlchemy |
 | `db/init.sql` | Schema + demo farm/zones | PostgreSQL |
 | `firmware/esp32/` | Sensor node with store-and-forward | C++ / PlatformIO |
-| `web/` | Farmer / Officer / Admin dashboards | React + TypeScript + Recharts |
+| `web/` | Farmer / Officer / Admin dashboards (Liquid Glass UI, light + dark) | React + TypeScript + custom SVG charts |
 | `mobile/` | Android + iOS app | Flutter + fl_chart |
 | `tools/simulator.py` | Fake sensor node with fault injection | Python |
 | `mosquitto/` | MQTT broker config | Mosquitto |
@@ -54,6 +54,26 @@ docker compose up --build
   then type `s` (stuck sensor), `j` (spike), `d` (drift), `b` (low battery), `n` (normal), `q` (quit).
   Watch Trust go Green → Red and the irrigation advice pause — that is the INNOVA demo story.
 - Create a farmer: web → Admin → Create user (role `farmer`, farm ID 1).
+
+### Compose project, volume and verification
+
+- Compose project: `trustfarm_innova2026`; PostgreSQL data volume: `trustfarm_innova2026_pgdata`.
+- The web UI uses an Apple-inspired Liquid Glass system (glass toolbars/cards, light and dark themes,
+  responsive Dock on mobile, custom SVG trust/trend charts, explicit loading/empty/error states).
+- End-to-end smoke test (auth/RBAC, HTTP + MQTT telemetry, Green/Red trust, paused advice, alerts,
+  schema and indexes):
+
+```bash
+docker compose up -d
+python3 tests/smoke_test.py     # ALL 28 CHECKS PASSED
+```
+
+- Evidence lives in `docs/screenshots/` (real captures: light/dark/mobile login and dashboards,
+  officer and admin views, live Red fault state), with the full report in
+  `docs/TrustFarm_INNOVA_2026_Project_Report.docx` (+ `.pdf`) and the animated 27-slide deck in
+  `docs/INNOVA_2026_Advanced_Project_Presentation.pptx`.
+- If the simulators are not running after a host restart, start them explicitly:
+  `docker compose up -d simulator simulator_b`.
 
 ## Mobile
 ```bash

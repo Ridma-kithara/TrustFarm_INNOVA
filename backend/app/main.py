@@ -180,6 +180,8 @@ def create_user(body: UserIn, user: User = Depends(require_roles("admin")), db: 
         raise HTTPException(400, "Invalid role")
     if db.scalar(select(User).where(User.email == body.email)):
         raise HTTPException(409, "Email already exists")
+    if body.farm_id is not None and not db.get(Farm, body.farm_id):
+        raise HTTPException(400, "Farm not found")
     u = User(email=body.email, name=body.name, role=body.role, farm_id=body.farm_id,
              password_hash=hash_password(body.password))
     db.add(u)

@@ -11,10 +11,14 @@ mode = {"v": "n"}
 
 
 def reader():
-    while True:
-        k = input().strip().lower()
-        if k:
-            mode["v"] = k[0]
+    try:
+        while True:
+            k = input().strip().lower()
+            if k:
+                mode["v"] = k[0]
+    except (EOFError, OSError):
+        # No interactive terminal (for example inside a container): stay in normal mode.
+        return
 
 
 ap = argparse.ArgumentParser()
@@ -34,7 +38,8 @@ threading.Thread(target=reader, daemon=True).start()
 
 soil, soc, t0, stuck_val, drift = 38.0, 70.0, time.time(), None, 0.0
 while mode["v"] != "q":
-    soil = max(8, soil - 0.15 + (6 if soil < 24 else 0) * random.random() * 0.3)
+    # Realistic soil-moisture drift: about 0.24 points per 5-minute interval, with a slow refill when dry.
+    soil = max(8, soil - 0.004 + (0.020 * random.random() if soil < 24 else 0))
     s1 = soil + random.gauss(0, .3)
     s2 = soil + 1 + random.gauss(0, .3)
     m = mode["v"]
