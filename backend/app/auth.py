@@ -16,7 +16,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from .config import settings
-from .db import get_db, set_context
+from .db import get_context, get_db, restore_context, set_context
 from .models import (
     AuditLog, Farm, FarmAssignment, Membership, Organization, ServiceGrant, SessionRecord, User,
 )
@@ -159,14 +159,35 @@ def make_refresh_token(db: Session, user: User, device_label: Optional[str] = No
 
 
 def rotate_refresh_token(db: Session, raw: str, device_label: Optional[str] = None) -> tuple[User, SessionRecord, str]:
-    sess = db.scalar(select(SessionRecord).where(SessionRecord.refresh_token_hash == hash_token(raw)))
+    # Refresh tokens are resolved by hash before the user identity is known; use a
+    # narrow elevated lookup, then drop back to the owning user's RLS context.
+    set_context(db, platform=True)
+    sess = db.scalar(
+        select(SessionRecord)
+        .where(SessionRecord.refresh_token_hash == hash_token(raw))
+        .with_for_update()
+    )
     now = datetime.now(timezone.utc)
-    if not sess or sess.revoked_at or sess.expires_at < now:
+    if not sess:
+        raise HTTPException(401, "Invalid or expired refresh token")
+    if sess.revoked_at is not None:
+        # Reuse of a consumed/revoked refresh token indicates theft or replay: revoke
+        # the whole token family for this user and invalidate all access tokens.
+        user = db.get(User, sess.user_id)
+        set_context(db, org_id=sess.org_id, user_id=sess.user_id)
+        revoke_all_sessions(db, sess.user_id, bump_token_version=True)
+        audit(db, org_id=sess.org_id, actor_user_id=sess.user_id,
+              action="auth.refresh_reuse_detected", resource_type="session",
+              resource_id=str(sess.id), metadata={"revoked_family": True})
+        db.commit()
+        raise HTTPException(401, "Refresh token reuse detected; all sessions have been revoked")
+    if sess.expires_at < now:
         raise HTTPException(401, "Invalid or expired refresh token")
     user = db.get(User, sess.user_id)
     if not user or user.status != "active":
         raise HTTPException(401, "Invalid session")
-    # Rotate: revoke old and issue new. Reuse of an old token is rejected (detectable reuse).
+    set_context(db, org_id=sess.org_id, user_id=user.id)
+    # Rotate: revoke old and issue new. A concurrent or later use hits the branch above.
     sess.revoked_at = now
     sess.last_used_at = now
     new_raw, new_sess = make_refresh_token(db, user, device_label or sess.device_label, sess.ip_hash,
@@ -176,24 +197,53 @@ def rotate_refresh_token(db: Session, raw: str, device_label: Optional[str] = No
 
 def revoke_session(db: Session, raw: Optional[str] = None, session_id: Optional[int] = None) -> None:
     now = datetime.now(timezone.utc)
+    prior = get_context(db)
+    elevated = False
     if raw:
+        # Refresh tokens are looked up by hash before the owning user is known.
+        if prior.get("app.is_platform") != "on":
+            set_context(db, platform=True)
+            elevated = True
         sess = db.scalar(select(SessionRecord).where(SessionRecord.refresh_token_hash == hash_token(raw)))
         if sess:
             sess.revoked_at = now
-    if session_id:
-        sess = db.get(SessionRecord, session_id)
-        if sess:
-            sess.revoked_at = now
+            db.flush()
+    try:
+        if session_id:
+            sess = db.get(SessionRecord, session_id)
+            if sess:
+                sess.revoked_at = now
+                db.flush()
+    finally:
+        if elevated:
+            restore_context(db, prior)
 
 
 def revoke_all_sessions(db: Session, user_id: int, bump_token_version: bool = True) -> None:
-    now = datetime.now(timezone.utc)
-    for sess in db.scalars(select(SessionRecord).where(SessionRecord.user_id == user_id, SessionRecord.revoked_at.is_(None))):
-        sess.revoked_at = now
-    if bump_token_version:
-        user = db.get(User, user_id)
-        if user:
-            user.token_version += 1
+    """Revoke every session for a user, including sessions in other workspaces.
+
+    Suspending a member, resetting a password or changing MFA must invalidate all
+    credentials globally, so this helper temporarily elevates to platform RLS
+    context for the update and restores the caller's context afterwards.
+    """
+    prior = get_context(db)
+    elevated = False
+    if prior.get("app.is_platform") != "on":
+        set_context(db, platform=True)
+        elevated = True
+    try:
+        now = datetime.now(timezone.utc)
+        for sess in db.scalars(select(SessionRecord).where(SessionRecord.user_id == user_id, SessionRecord.revoked_at.is_(None))):
+            sess.revoked_at = now
+        if bump_token_version:
+            user = db.get(User, user_id)
+            if user:
+                user.token_version += 1
+        # Flush while elevated so sessions outside the caller's active workspace are updated.
+        db.flush()
+    finally:
+        if elevated:
+            restore_context(db, prior)
 
 
 def decode_token(token: str) -> dict:
@@ -209,9 +259,6 @@ def decode_token(token: str) -> dict:
 def token_from_request(request: Request, cred: Optional[HTTPAuthorizationCredentials]) -> str:
     if cred and cred.credentials:
         return cred.credentials
-    cookie = request.cookies.get("tf_access")
-    if cookie:
-        return cookie
     raise HTTPException(401, "Not authenticated")
 
 
@@ -288,6 +335,15 @@ def resolve_actor(
 ) -> Actor:
     token = token_from_request(request, cred)
     user, data = _load_user(db, token)
+    return actor_for_token(db, user, data, request.headers.get("x-org-id"))
+
+
+def actor_for_token(db: Session, user: User, data: dict, header_org: Optional[str] = None) -> Actor:
+    """Resolve an Actor for an already-validated access token.
+
+    Shared by HTTP dependencies and the authenticated WebSocket gateway so both
+    surfaces enforce identical membership, grant, status and farm-scope rules.
+    """
     # Memberships are visible to the user via RLS policy once user context is set.
     memberships = list(db.scalars(
         select(Membership).where(Membership.user_id == user.id, Membership.status == "active")
@@ -295,14 +351,13 @@ def resolve_actor(
     if not memberships:
         raise HTTPException(403, "No active organisation membership")
     # Prefer header org when valid; otherwise token org; otherwise first membership.
-    header_org = request.headers.get("x-org-id")
     requested_org: Optional[int] = None
     for raw in (header_org, data.get("org_id")):
         if raw:
             try:
                 requested_org = int(raw)
                 break
-            except ValueError:
+            except (TypeError, ValueError):
                 pass
     by_org = {m.org_id: m for m in memberships}
     chosen = by_org.get(requested_org) if requested_org else None
@@ -317,10 +372,17 @@ def resolve_actor(
                 org = db.get(Organization, requested_org)
                 if not org or org.type != "customer":
                     raise HTTPException(404, "Organisation not found")
-                perms = set(ROLE_PERMISSIONS.get(platform_m.role, set()))
-                perms |= {"farm.view", "telemetry.view", "alerts.view", "reports.view"}
+                if org.status in ("suspended", "closed", "closing"):
+                    raise HTTPException(403, f"Organisation is {org.status}")
+                # A service grant is intentionally least-privilege: it never inherits the
+                # platform role's administrative permissions, only scoped data access.
+                perms = {"farm.view", "telemetry.view", "alerts.view", "reports.view"}
                 if grant.scope in ("write", "work_order"):
                     perms |= {"alerts.manage", "tasks.manage", "devices.manage"}
+                if grant.scope == "work_order":
+                    perms |= {"workorders.manage"}
+                if grant.scope == "support":
+                    perms |= {"platform.support"}
                 farm_ids = {grant.farm_id} if grant.farm_id else None
                 return Actor(user=user, org=org, membership=platform_m, role=platform_m.role,
                              permissions=perms, farm_ids=farm_ids, platform_staff=True,
@@ -328,7 +390,12 @@ def resolve_actor(
             raise HTTPException(403, "No active service grant for the requested organisation")
         raise HTTPException(403, "Not a member of the requested organisation")
     if chosen is None:
-        chosen = by_org.get(int(data["org_id"])) if data.get("org_id") and int(data["org_id"]) in by_org else memberships[0]
+        token_org = data.get("org_id")
+        try:
+            token_org_id = int(token_org) if token_org else None
+        except (TypeError, ValueError):
+            token_org_id = None
+        chosen = by_org.get(token_org_id) if token_org_id in by_org else memberships[0]
     # Need org row; with only user_id set, org policy permits orgs where user has membership.
     org = db.get(Organization, chosen.org_id)
     if not org:

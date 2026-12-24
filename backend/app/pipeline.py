@@ -5,7 +5,7 @@ import math
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, select, text
 from sqlalchemy.orm import Session
 
 from . import ai_client, energy
@@ -107,6 +107,10 @@ def create_alert(db: Session, *, org_id: int, zone_id: Optional[int], device_id:
                  dedupe_key: Optional[str] = None, notify: bool = True) -> Alert:
     now = datetime.now(timezone.utc)
     key = dedupe_key or f"{code}:{zone_id}"
+    # Serialise concurrent alert creation for the same org/zone/key so a burst of readings
+    # cannot create duplicate active alerts across parallel ingestion transactions.
+    db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
+               {"k": f"alert:{org_id}:{zone_id}:{key}"})
     existing = db.scalar(
         select(Alert).where(
             Alert.org_id == org_id,

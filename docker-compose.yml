@@ -6,12 +6,12 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-trustfarm}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-trustfarm}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
       POSTGRES_DB: ${POSTGRES_DB:-trustfarm}
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
-    ports: ["5432:5432"]
+    ports: ["127.0.0.1:5432:5432"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-trustfarm} -d ${POSTGRES_DB:-trustfarm}"]
       interval: 3s
@@ -23,11 +23,15 @@ services:
     image: eclipse-mosquitto:2
     restart: unless-stopped
     environment:
+      MOSQUITTO_DYNSEC_USER: admin
       MOSQUITTO_DYNSEC_PASSWORD: ${MQTT_DYNSEC_PASSWORD:-trustfarm-dev-dynsec-admin-change-me}
+    command: ["/bin/sh", "/mosquitto/config/entrypoint.sh"]
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/entrypoint.sh:/mosquitto/config/entrypoint.sh:ro
+      - ./mosquitto/conf.d:/mosquitto/config/conf.d:ro
       - mqttdata:/mosquitto/data
-    ports: ["1883:1883"]
+    ports: ["127.0.0.1:1883:1883"]
     healthcheck:
       test: ["CMD-SHELL", "mosquitto_sub -h 127.0.0.1 -p 1883 -t '$$SYS/broker/version' -C 1 -W 3 -u admin -P \"$$MOSQUITTO_DYNSEC_PASSWORD\" >/dev/null 2>&1 || exit 1"]
       interval: 5s
@@ -40,7 +44,7 @@ services:
     restart: unless-stopped
     volumes:
       - ./ai_service/models:/app/models:ro
-    ports: ["8001:8001"]
+    ports: ["127.0.0.1:8001:8001"]
     healthcheck:
       test:
         - CMD
@@ -52,23 +56,43 @@ services:
       retries: 20
       start_period: 10s
 
+  # One-shot schema migration using the owner connection. The runtime backend never
+  # receives owner credentials; it only connects as the least-privilege tf_app role.
+  migrate:
+    build: ./backend
+    restart: "no"
+    command: ["python", "-m", "app.migrate"]
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-trustfarm_app_dev_pass}
+      DATABASE_URL: postgresql+psycopg2://tf_app:${APP_DB_PASSWORD:-trustfarm_app_dev_pass}@db:5432/${POSTGRES_DB:-trustfarm}
+      MIGRATION_DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-trustfarm}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@db:5432/${POSTGRES_DB:-trustfarm}
+    depends_on:
+      db:
+        condition: service_healthy
+
   backend:
     build: ./backend
     restart: unless-stopped
     env_file: .env
     environment:
       ENVIRONMENT: ${ENVIRONMENT:-development}
+      ENABLE_DOCS: ${ENABLE_DOCS:-false}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:-trustfarm_app_dev_pass}
       DATABASE_URL: postgresql+psycopg2://tf_app:${APP_DB_PASSWORD:-trustfarm_app_dev_pass}@db:5432/${POSTGRES_DB:-trustfarm}
-      MIGRATION_DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-trustfarm}:${POSTGRES_PASSWORD:-trustfarm}@db:5432/${POSTGRES_DB:-trustfarm}
       AI_URL: http://ai_service:8001
       MQTT_HOST: mqtt
       MQTT_ADMIN_USER: admin
       MQTT_ADMIN_PASSWORD: ${MQTT_DYNSEC_PASSWORD:-trustfarm-dev-dynsec-admin-change-me}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173}
+      TF_MEDIA_DIR: /var/lib/trustfarm/media
+    volumes:
+      - media_data:/var/lib/trustfarm/media
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       mqtt:
         condition: service_healthy
       ai_service:
@@ -79,7 +103,7 @@ services:
       timeout: 5s
       retries: 20
       start_period: 10s
-    ports: ["8000:8000"]
+    ports: ["127.0.0.1:8000:8000"]
 
   web:
     build: ./web
@@ -87,7 +111,7 @@ services:
     depends_on:
       backend:
         condition: service_healthy
-    ports: ["3000:80"]
+    ports: ["127.0.0.1:3000:80"]
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1/healthz"]
       interval: 10s
@@ -106,7 +130,7 @@ services:
       - "--user"
       - "${MQTT_USER:-backend}"
       - "--password"
-      - "${MQTT_PASSWORD:-mqtt123}"
+      - "${MQTT_PASSWORD:-}"
       - "--zone"
       - "1"
 
@@ -120,7 +144,7 @@ services:
       - "--user"
       - "${MQTT_USER:-backend}"
       - "--password"
-      - "${MQTT_PASSWORD:-mqtt123}"
+      - "${MQTT_PASSWORD:-}"
       - "--zone"
       - "2"
 
@@ -129,3 +153,5 @@ volumes:
     name: trustfarm_innova2026_pgdata
   mqttdata:
     name: trustfarm_innova2026_mqttdata
+  media_data:
+    name: trustfarm_innova2026_media

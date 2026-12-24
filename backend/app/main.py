@@ -5,6 +5,7 @@ and platform operations. Security is enforced server-side and in PostgreSQL RLS.
 """
 from __future__ import annotations
 
+import hmac
 import logging
 import re
 import threading
@@ -27,8 +28,10 @@ from .db import SessionLocal, set_context
 from .models import Membership, Organization, Subscription, User, Zone, ZoneProfile
 from .routes_assistant import router as assistant_router
 from .routes_auth import router as auth_router
+from .routes_chat import router as chat_router
 from .routes_core import router as core_router
 from .routes_ops import router as ops_router
+from . import realtime
 
 logging.basicConfig(
     level=logging.INFO,
@@ -50,17 +53,30 @@ _auth_hits: dict[str, list[float]] = {}
 _RATE_PATHS = {
     "/auth/login": (max(1, settings.auth_rate_login_per_minute), 60.0),
     "/auth/password-reset/request": (max(1, settings.auth_rate_password_reset_per_minute), 60.0),
+    "/auth/password-reset/confirm": (max(1, settings.auth_rate_password_reset_per_minute), 60.0),
+    "/auth/password/change": (max(1, settings.auth_rate_login_per_minute), 60.0),
     "/auth/invitations/accept": (max(1, settings.auth_rate_invitations_per_minute), 60.0),
     "/auth/refresh": (max(1, settings.auth_rate_refresh_per_minute), 60.0),
+    "/auth/mfa/verify": (max(1, settings.auth_rate_mfa_per_minute), 60.0),
+    "/auth/mfa/disable": (max(1, settings.auth_rate_mfa_per_minute), 60.0),
+    "/provisioning/claim": (max(1, settings.auth_rate_claim_per_minute), 60.0),
 }
+_MAX_RATE_KEYS = 10000
 
 
 def _rate_limited(path: str, ip: str) -> Optional[int]:
+    now = time.time()
     for suffix, (limit, window) in _RATE_PATHS.items():
         if path.endswith(suffix):
-            now = time.time()
             key = f"{ip}:{suffix}"
             with _rate_lock:
+                if len(_auth_hits) > _MAX_RATE_KEYS:
+                    stale = [k for k, v in _auth_hits.items() if not v or now - v[-1] >= window]
+                    for k in stale:
+                        _auth_hits.pop(k, None)
+                    if len(_auth_hits) > _MAX_RATE_KEYS:
+                        # Fail safe under key-flood pressure instead of growing without bound.
+                        _auth_hits.clear()
                 hits = [t for t in _auth_hits.get(key, []) if now - t < window]
                 if len(hits) >= limit:
                     _auth_hits[key] = hits
@@ -77,8 +93,10 @@ def seed_initial_data() -> None:
         set_context(db, platform=True)
         platform_org = db.scalar(select(Organization).where(Organization.slug == "platform"))
         demo_org = db.scalar(select(Organization).where(Organization.slug == "demo-farm"))
-        if not platform_org or not demo_org:
-            raise RuntimeError("Database schema is not migrated: platform/demo organisations are missing")
+        if not platform_org:
+            raise RuntimeError("Database schema is not migrated: platform organisation is missing")
+        if not settings.is_production and not demo_org:
+            raise RuntimeError("Database schema is not migrated: demo organisation is missing")
         email = settings.admin_email.lower().strip()
         admin = db.scalar(select(User).where(User.email == email))
         if not admin:
@@ -87,20 +105,26 @@ def seed_initial_data() -> None:
             db.add(admin)
             db.flush()
             log.info("Seeded initial administrator account")
-        elif admin.status != "active":
-            admin.status = "active"
+        if not settings.is_production:
+            # Development/local resets restore the demo account for convenience; in
+            # production a deliberately disabled or re-roled account must stay that way.
+            if admin.status != "active":
+                admin.status = "active"
+            if admin.role != "admin":
+                admin.role = "admin"
         if not admin.name:
             admin.name = "Admin"
-        # Preserve the legacy role contract for the seeded administrator.
-        if admin.role != "admin":
-            admin.role = "admin"
 
-        for org, role in ((platform_org, "platform_owner"), (demo_org, "owner")):
+        targets = [(platform_org, "platform_owner")]
+        if not settings.is_production and demo_org:
+            targets.append((demo_org, "owner"))
+        for org, role in targets:
             m = db.scalar(select(Membership).where(Membership.org_id == org.id, Membership.user_id == admin.id))
             if not m:
                 db.add(Membership(org_id=org.id, user_id=admin.id, role=role, status="active",
                                   joined_at=datetime.now(timezone.utc)))
-        if not db.scalar(select(Subscription).where(Subscription.org_id == demo_org.id)):
+        if demo_org and not settings.is_production and not db.scalar(
+                select(Subscription).where(Subscription.org_id == demo_org.id)):
             db.add(Subscription(org_id=demo_org.id, plan_code="pilot", status="trial",
                                 entitlements={"max_farms": 5, "max_zones": 20, "max_members": 25,
                                               "max_devices": 50, "assistant_enabled": False}))
@@ -116,13 +140,16 @@ def seed_initial_data() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    import asyncio
     settings.validate_runtime_secrets()
     seed_initial_data()
     mqtt_client.start()
+    realtime.hub.set_loop(asyncio.get_running_loop())
     log.info("TrustFarm API started environment=%s version=%s", settings.environment, APP_VERSION)
     try:
         yield
     finally:
+        realtime.hub.close_all()
         mqtt_client.stop()
 
 
@@ -152,6 +179,21 @@ async def request_guard(request: Request, call_next):
     start = time.perf_counter()
     path = request.url.path
     client_ip = request.client.host if request.client else "unknown"
+
+    def _harden(response):
+        response.headers["X-Request-ID"] = rid
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Permissions-Policy"] = "geolocation=(), microphone=(self), camera=(self)"
+        response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+        forwarded_proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+        if settings.is_production or request.url.scheme == "https" or forwarded_proto == "https":
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        if "Cache-Control" not in response.headers and not path.startswith(("/docs", "/openapi", "/redoc")):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
     retry_after = _rate_limited(path, client_ip)
     if retry_after is not None:
         response = JSONResponse(
@@ -159,7 +201,7 @@ async def request_guard(request: Request, call_next):
              "request_id": rid},
             status_code=429, headers={"Retry-After": str(retry_after), "X-Request-ID": rid},
         )
-        return response
+        return _harden(response)
     try:
         response = await call_next(request)
     except Exception:  # pragma: no cover - safety net for unexpected middleware errors
@@ -168,14 +210,7 @@ async def request_guard(request: Request, call_next):
             {"detail": "Internal server error", "error": {"code": "internal_error"}, "request_id": rid},
             status_code=500,
         )
-    response.headers["X-Request-ID"] = rid
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Referrer-Policy"] = "no-referrer"
-    response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
-    response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
-    if "Cache-Control" not in response.headers and not path.startswith(("/docs", "/openapi", "/redoc")):
-        response.headers["Cache-Control"] = "no-store"
+    _harden(response)
     duration_ms = (time.perf_counter() - start) * 1000.0
     route = request.scope.get("route")
     route_path = getattr(route, "path", None) or ("unmatched" if response.status_code in (404, 405) else "other")
@@ -233,6 +268,7 @@ for _prefix in ("/api/v1", "/v1", ""):
     app.include_router(core_router, prefix=_prefix)
     app.include_router(ops_router, prefix=_prefix)
     app.include_router(assistant_router, prefix=_prefix)
+    app.include_router(chat_router, prefix=_prefix)
 
 
 @app.get("/health")
@@ -251,9 +287,8 @@ def ready():
         with SessionLocal() as db:
             set_context(db, platform=True)
             db.execute(text("SELECT 1"))
-            orgs = db.scalar(select(func.count(Organization.id)))
-            migrated = db.scalar(text("SELECT to_regclass('public.schema_migrations') IS NOT NULL"))
-            checks["database"] = {"ok": True, "organisations": int(orgs or 0), "migrated": bool(migrated)}
+            migrated = bool(db.scalar(text("SELECT to_regclass('public.schema_migrations') IS NOT NULL")))
+            checks["database"] = {"ok": migrated}
             if not migrated:
                 ok = False
     except Exception as exc:
@@ -261,14 +296,26 @@ def ready():
         checks["database"] = {"ok": False, "detail": type(exc).__name__}
     from . import broker_admin
     broker = broker_admin.broker_health()
-    checks["mqtt_broker"] = broker
-    # Broker degradation does not fail readiness of the HTTP API; ingestion loss is surfaced.
+    if settings.mqtt_enabled:
+        checks["mqtt_broker"] = {"ok": bool(broker.get("ok")), "enabled": True}
+        if not broker.get("ok"):
+            ok = False
+    else:
+        checks["mqtt_broker"] = {"ok": True, "enabled": False}
     return JSONResponse({"ok": ok, "checks": checks, "time": datetime.now(timezone.utc).isoformat()},
                         status_code=200 if ok else 503)
 
 
 @app.get("/metrics")
-def metrics():
+def metrics(request: Request):
+    # Prometheus text metrics expose route names/timings; in production require a bearer token.
+    if settings.metrics_token:
+        supplied = (request.headers.get("authorization") or "").strip()
+        expected = f"Bearer {settings.metrics_token}"
+        if not hmac.compare_digest(supplied, expected):
+            raise HTTPException(status_code=401, detail="Metrics authorization required")
+    elif settings.is_production:
+        raise HTTPException(status_code=404, detail="Not found")
     with _metrics_lock:
         snapshot = {k: v for k, v in _metrics.items() if k != "by_route"}
         routes = dict(_metrics["by_route"])

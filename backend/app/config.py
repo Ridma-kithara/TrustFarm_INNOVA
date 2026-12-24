@@ -44,7 +44,10 @@ class Settings(BaseSettings):
     auth_rate_password_reset_per_minute: int = 30
     auth_rate_invitations_per_minute: int = 120
     auth_rate_refresh_per_minute: int = 300
+    auth_rate_mfa_per_minute: int = 60
+    auth_rate_claim_per_minute: int = 120
 
+    metrics_token: Optional[str] = Field(default=None, repr=False)
     # Assistant / Gemini Developer API. The key is only read server-side and is never returned.
     gemini_api_key: Optional[str] = Field(default=None, repr=False)
     gemini_model: str = ""
@@ -57,6 +60,20 @@ class Settings(BaseSettings):
     assistant_temperature: float = 0.2
     assistant_cost_in_per_million_cents: float = 0.0
     assistant_cost_out_per_million_cents: float = 0.0
+
+    # Team communication. Uploaded media is stored on a private volume and only
+    # served through authenticated, participant-checked downloads.
+    tf_media_dir: str = "/var/lib/trustfarm/media"
+    chat_upload_max_bytes: int = 10 * 1024 * 1024
+    chat_message_max_chars: int = 4000
+    call_max_participants: int = 4
+    # Optional WebRTC ICE infrastructure. No public STUN/TURN is assumed; configure
+    # these for reliable calls across NATs. Credentials are exposed to authenticated
+    # clients only through /chat/ice-config (TURN credentials are client-side by design).
+    webrtc_stun_urls: str = ""
+    webrtc_turn_url: Optional[str] = None
+    webrtc_turn_username: Optional[str] = None
+    webrtc_turn_credential: Optional[str] = Field(default=None, repr=False)
 
     @property
     def cors_origin_list(self) -> List[str]:
@@ -89,6 +106,10 @@ class Settings(BaseSettings):
             raise RuntimeError("Production startup refused: DATABASE_URL uses default credentials")
         if "*" in self.cors_origin_list:
             raise RuntimeError("Production startup refused: CORS wildcard is forbidden")
+        if self.enable_docs:
+            raise RuntimeError("Production startup refused: ENABLE_DOCS must be false in production")
+        if self.mqtt_enabled and self.mqtt_allow_legacy:
+            raise RuntimeError("Production startup refused: MQTT_ALLOW_LEGACY must be false in production")
 
 
 @lru_cache

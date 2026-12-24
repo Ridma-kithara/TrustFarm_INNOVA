@@ -46,6 +46,7 @@ class User(Base):
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     mfa_secret: Mapped[Optional[str]] = mapped_column(Text)
     mfa_recovery_hashes: Mapped[list] = mapped_column(JSONB, default=list)
+    mfa_last_used_step: Mapped[Optional[int]] = mapped_column(BigInteger)
     failed_logins: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[Optional[datetime]] = mapped_column(TZ)
     created_at: Mapped[datetime] = mapped_column(TZ, default=datetime.utcnow)
@@ -378,8 +379,11 @@ class Conversation(Base):
     farm_id: Mapped[Optional[int]] = mapped_column(ForeignKey("farms.id"))
     type: Mapped[str] = mapped_column(Text, default="farm")
     name: Mapped[Optional[str]] = mapped_column(Text)
+    description: Mapped[Optional[str]] = mapped_column(Text)
+    avatar_color: Mapped[Optional[str]] = mapped_column(Text)
     created_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(TZ, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(TZ, default=datetime.utcnow)
     archived_at: Mapped[Optional[datetime]] = mapped_column(TZ)
 
 
@@ -390,6 +394,10 @@ class Message(Base):
     conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id"))
     sender_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"))
     body: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text, default="text")
+    client_msg_id: Mapped[Optional[str]] = mapped_column(Text)
+    forwarded_from_id: Mapped[Optional[int]] = mapped_column(BigInteger)
+    meta: Mapped[dict] = mapped_column(JSONB, default=dict)
     reply_to_id: Mapped[Optional[int]] = mapped_column(ForeignKey("messages.id"))
     created_at: Mapped[datetime] = mapped_column(TZ, default=datetime.utcnow)
     edited_at: Mapped[Optional[datetime]] = mapped_column(TZ)
@@ -476,6 +484,69 @@ class ConversationParticipant(Base):
     joined_at: Mapped[datetime] = mapped_column(TZ, default=datetime.utcnow)
     left_at: Mapped[Optional[datetime]] = mapped_column(TZ)
     last_read_at: Mapped[Optional[datetime]] = mapped_column(TZ)
+    last_read_message_id: Mapped[Optional[int]] = mapped_column(BigInteger)
+    last_delivered_at: Mapped[Optional[datetime]] = mapped_column(TZ)
+    muted: Mapped[bool] = mapped_column(Boolean, default=False)
+    pinned_at: Mapped[Optional[datetime]] = mapped_column(TZ)
+    archived_at: Mapped[Optional[datetime]] = mapped_column(TZ)
+    updated_at: Mapped[datetime] = mapped_column(TZ, default=datetime.utcnow)
+
+
+class MessageReaction(Base):
+    __tablename__ = "message_reactions"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"))
+    message_id: Mapped[int] = mapped_column(ForeignKey("messages.id"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    emoji: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(TZ, default=datetime.utcnow)
+
+
+class MessageStar(Base):
+    __tablename__ = "message_stars"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"))
+    message_id: Mapped[int] = mapped_column(ForeignKey("messages.id"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(TZ, default=datetime.utcnow)
+
+
+class ConversationPin(Base):
+    __tablename__ = "conversation_pins"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"))
+    conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id"))
+    message_id: Mapped[int] = mapped_column(ForeignKey("messages.id"))
+    pinned_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(TZ, default=datetime.utcnow)
+
+
+class CallSession(Base):
+    __tablename__ = "call_sessions"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"))
+    conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id"))
+    initiator_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    kind: Mapped[str] = mapped_column(Text, default="audio")
+    status: Mapped[str] = mapped_column(Text, default="ringing")
+    started_at: Mapped[Optional[datetime]] = mapped_column(TZ)
+    accepted_at: Mapped[Optional[datetime]] = mapped_column(TZ)
+    ended_at: Mapped[Optional[datetime]] = mapped_column(TZ)
+    ended_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(TZ, default=datetime.utcnow)
+    meta: Mapped[dict] = mapped_column(JSONB, default=dict)
+
+
+class CallParticipant(Base):
+    __tablename__ = "call_participants"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"))
+    call_id: Mapped[int] = mapped_column(ForeignKey("call_sessions.id"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    status: Mapped[str] = mapped_column(Text, default="invited")
+    joined_at: Mapped[Optional[datetime]] = mapped_column(TZ)
+    left_at: Mapped[Optional[datetime]] = mapped_column(TZ)
+    created_at: Mapped[datetime] = mapped_column(TZ, default=datetime.utcnow)
 
 
 class TaskUpdate(Base):
@@ -513,6 +584,8 @@ class Attachment(Base):
     size_bytes: Mapped[int] = mapped_column(BigInteger)
     checksum: Mapped[Optional[str]] = mapped_column(Text)
     scan_status: Mapped[str] = mapped_column(Text, default="pending")
+    kind: Mapped[str] = mapped_column(Text, default="file")
+    duration_ms: Mapped[Optional[int]] = mapped_column(Integer)
     message_id: Mapped[Optional[int]] = mapped_column(ForeignKey("messages.id"))
     task_update_id: Mapped[Optional[int]] = mapped_column(ForeignKey("task_updates.id"))
     created_at: Mapped[datetime] = mapped_column(TZ, default=datetime.utcnow)

@@ -20,11 +20,11 @@ from .auth import (
     revoke_all_sessions,
 )
 from .config import settings
-from .db import get_db, set_context
+from .db import get_context, get_db, restore_context, set_context
 from .models import (
-    Alert, Attachment, Conversation, ConversationParticipant, CropCycle, Device, DeviceAssignment,
+    Alert, CropCycle, Device, DeviceAssignment,
     DeviceCredential, DeviceEvent, EnergyRecord, EquipmentItem, Farm, FarmAssignment, HarvestRecord,
-    Membership, Message, Notification, NotificationPreference, ProvisioningToken, Reading,
+    Membership, Notification, NotificationPreference, ProvisioningToken, Reading,
     Recommendation, ResourceLog, ServiceGrant, Task, TaskUpdate, TrustResult, User, WeatherSnapshot,
     WorkOrder, Zone, ZoneProfile,
 )
@@ -215,9 +215,12 @@ def create_provisioning_token(body: ProvisionTokenIn, request: Request,
     if body.device_id is not None:
         # Platform inventory devices have org_id NULL and are hidden by tenant RLS; do a
         # narrow platform-context lookup by explicit id, then restore tenant context.
+        prior_ctx = get_context(db)
         set_context(db, platform=True)
-        d = db.get(Device, body.device_id)
-        set_context(db, org_id=actor.org_id, user_id=actor.user.id, platform=False)
+        try:
+            d = db.get(Device, body.device_id)
+        finally:
+            restore_context(db, prior_ctx)
         if not d or d.org_id not in (None, actor.org_id):
             raise HTTPException(404, "Device not found")
         if d.org_id == actor.org_id and d.status not in ("inventory", "provisioning", "faulty"):
@@ -255,93 +258,122 @@ def claim_provisioning(body: ClaimIn, request: Request, actor: Actor = Depends(r
     if not SERIAL_RE.match(body.serial_uid):
         raise HTTPException(400, "Serial UID contains invalid characters")
     token_hash = hashlib.sha256(body.token.encode()).hexdigest()
-    # Platform staff may claim on behalf of a work order; resolve token tenant explicitly, then authorise.
-    was_platform = _is_platform(actor)
-    if was_platform:
-        set_context(db, org_id=actor.org_id, user_id=actor.user.id, platform=True)
-    tok = db.scalar(select(ProvisioningToken).where(ProvisioningToken.token_hash == token_hash))
+    prior = get_context(db)
+    # Token/work-order authorisation runs in the caller's natural RLS context:
+    # platform-ingestion staff use platform context; customer and grant-workspace
+    # actors can only resolve tokens in their active tenant.
+    tok = db.scalar(
+        select(ProvisioningToken).where(ProvisioningToken.token_hash == token_hash).with_for_update()
+    )
     if not tok:
         raise HTTPException(404, "Invalid provisioning token")
-    now = datetime.now(timezone.utc)
-    if tok.used_at or tok.expires_at < now:
-        raise HTTPException(400, "Provisioning token expired or already used")
-    if was_platform:
+    if actor.platform_staff:
+        if actor.grant is not None:
+            if tok.org_id != actor.org_id:
+                raise HTTPException(404, "Invalid provisioning token")
+            if actor.grant.farm_id is not None and tok.farm_id != actor.grant.farm_id:
+                raise HTTPException(403, "Provisioning token is outside the granted farm scope")
+            if actor.grant.work_order_id is not None and tok.work_order_id != actor.grant.work_order_id:
+                raise HTTPException(403, "Provisioning token is outside the granted work order")
         if tok.work_order_id is None:
             raise HTTPException(403, "Platform claim requires a work order")
         wo = db.get(WorkOrder, tok.work_order_id)
-        if not wo or (wo.assignee_user_id not in (None, actor.user.id) and actor.role not in ("platform_owner", "platform_admin")):
+        if not wo or wo.org_id != tok.org_id:
+            raise HTTPException(403, "Work order is not valid for this token")
+        if (wo.assignee_user_id not in (None, actor.user.id)
+                and actor.role not in ("platform_owner", "platform_admin")):
             raise HTTPException(403, "Work order is not assigned to you")
-    elif tok.org_id != actor.org_id:
-        raise HTTPException(404, "Invalid provisioning token")
-    # Claiming may transition a platform-inventory device (org_id NULL) into the token's
-    # tenant. All ownership checks below are explicit; platform context permits that update.
-    set_context(db, org_id=tok.org_id, user_id=actor.user.id, platform=True)
-    farm = db.get(Farm, tok.farm_id)
-    if not farm or farm.org_id != tok.org_id or farm.status == "archived":
-        raise HTTPException(400, "Provisioning farm is no longer available")
-    zone = db.get(Zone, tok.zone_id) if tok.zone_id else None
-    if tok.zone_id and (not zone or zone.org_id != tok.org_id or zone.status == "archived"):
-        raise HTTPException(400, "Provisioning zone is no longer available")
-    device = db.scalar(select(Device).where(Device.serial_uid == body.serial_uid))
-    if not device:
-        raise HTTPException(404, "Device is not registered in platform inventory")
-    if tok.device_id and device.id != tok.device_id:
-        raise HTTPException(400, "Serial does not match the token-bound device")
-    if device.org_id not in (None, tok.org_id):
-        raise HTTPException(409, "Device belongs to another organisation")
-    if device.blocklisted_at or device.status in ("stolen", "retired"):
-        raise HTTPException(409, "Device is blocklisted or retired")
-    if device.org_id == tok.org_id and device.status == "active":
-        active = db.scalar(select(DeviceAssignment).where(DeviceAssignment.device_id == device.id,
-                                                         DeviceAssignment.removed_at.is_(None)))
-        if active:
-            raise HTTPException(409, "Device already has an active installation")
-    # Revoke prior credentials before issuing a fresh secret.
-    old_creds = db.scalars(select(DeviceCredential).where(DeviceCredential.device_id == device.id,
-                                                         DeviceCredential.status == "active")).all()
-    for oc in old_creds:
-        oc.status = "revoked"
-        try:
-            broker_admin.revoke_device_client(oc.mqtt_username)
-        except Exception:
-            pass
-    raw_secret = secrets.token_urlsafe(32)
-    username = f"tf-dev-{body.serial_uid}"
-    client_id = f"device:{body.serial_uid}"
-    role = f"tf-device-{device.id}"
+    else:
+        if tok.org_id != actor.org_id:
+            raise HTTPException(404, "Invalid provisioning token")
+        # Enforce the caller's farm/zone assignments as well as token tenancy.
+        _farm_access(db, actor, tok.farm_id)
+        if tok.zone_id:
+            _zone_access(db, actor, tok.zone_id)
+    now = datetime.now(timezone.utc)
+    if tok.used_at or tok.expires_at < now:
+        raise HTTPException(400, "Provisioning token expired or already used")
+    # Device lookup/provisioning may transfer a platform-inventory device (org_id NULL)
+    # into the token tenant. Authorisation is complete; use elevated RLS context only for
+    # this bounded write phase with explicit org/serial checks below.
+    set_context(db, platform=True)
     try:
-        broker_admin.provision_device_client(username=username, password=raw_secret, client_id=client_id,
-                                             role=role, serial_uid=body.serial_uid)
-    except Exception as exc:
+        farm = db.get(Farm, tok.farm_id)
+        if not farm or farm.org_id != tok.org_id or farm.status == "archived":
+            raise HTTPException(400, "Provisioning farm is no longer available")
+        zone = db.get(Zone, tok.zone_id) if tok.zone_id else None
+        if tok.zone_id and (not zone or zone.org_id != tok.org_id or zone.status == "archived"):
+            raise HTTPException(400, "Provisioning zone is no longer available")
+        device = db.scalar(select(Device).where(Device.serial_uid == body.serial_uid))
+        if not device:
+            raise HTTPException(404, "Device is not registered in platform inventory")
+        if tok.device_id and device.id != tok.device_id:
+            raise HTTPException(400, "Serial does not match the token-bound device")
+        if device.org_id not in (None, tok.org_id):
+            raise HTTPException(409, "Device belongs to another organisation")
+        if device.blocklisted_at or device.status in ("stolen", "retired"):
+            raise HTTPException(409, "Device is blocklisted or retired")
+        if device.org_id == tok.org_id and device.status == "active":
+            active = db.scalar(select(DeviceAssignment).where(
+                DeviceAssignment.device_id == device.id, DeviceAssignment.org_id == tok.org_id,
+                DeviceAssignment.removed_at.is_(None)))
+            if active:
+                raise HTTPException(409, "Device already has an active installation")
+        # Revoke prior credentials before issuing a fresh secret.
+        old_creds = db.scalars(select(DeviceCredential).where(
+            DeviceCredential.device_id == device.id,
+            DeviceCredential.status == "active")).all()
+        for oc in old_creds:
+            oc.status = "revoked"
+            try:
+                broker_admin.revoke_device_client(oc.mqtt_username)
+            except Exception:
+                pass
+        raw_secret = secrets.token_urlsafe(32)
+        username = f"tf-dev-{body.serial_uid}"
+        client_id = f"device:{body.serial_uid}"
+        role = f"tf-device-{device.id}"
+        try:
+            broker_admin.provision_device_client(username=username, password=raw_secret, client_id=client_id,
+                                                 role=role, serial_uid=body.serial_uid)
+        except Exception as exc:
+            db.rollback()
+            raise HTTPException(502, "Broker credential provisioning failed; token was not consumed") from exc
+        device.org_id = tok.org_id
+        device.firmware_version = body.firmware_version or device.firmware_version
+        device.hardware_revision = body.hardware_revision or device.hardware_revision
+        device.status = "commissioning"
+        _upsert_device_credential(db, org_id=tok.org_id, device_id=device.id, raw_secret=raw_secret,
+                                  username=username, client_id=client_id)
+        if zone:
+            existing_assignments = db.scalars(select(DeviceAssignment).where(
+                DeviceAssignment.device_id == device.id,
+                DeviceAssignment.removed_at.is_(None))).all()
+            for ea in existing_assignments:
+                ea.removed_at = now
+                ea.removed_by = actor.user.id
+                ea.reason = ea.reason or "reassigned during provisioning"
+            db.add(DeviceAssignment(org_id=tok.org_id, device_id=device.id, zone_id=zone.id,
+                                    installed_by=actor.user.id, reason="provisioning claim"))
+        tok.used_at = now
+        tok.claimed_by = actor.user.id
+        if tok.work_order_id:
+            wo = db.get(WorkOrder, tok.work_order_id)
+            if wo and wo.status in ("open", "scheduled"):
+                wo.status = "in_progress"
+        audit(db, org_id=tok.org_id, actor_user_id=actor.user.id, action="device.provisioned",
+              resource_type="device", resource_id=str(device.id),
+              metadata={"serial_uid": device.serial_uid, "zone_id": tok.zone_id, "work_order_id": tok.work_order_id}, request=request)
+        db.flush()
+        device_out = _device_dict(db, device)
+        db.commit()
+    except Exception:
         db.rollback()
-        raise HTTPException(502, "Broker credential provisioning failed; token was not consumed") from exc
-    device.org_id = tok.org_id
-    device.firmware_version = body.firmware_version or device.firmware_version
-    device.hardware_revision = body.hardware_revision or device.hardware_revision
-    device.status = "commissioning"
-    _upsert_device_credential(db, org_id=tok.org_id, device_id=device.id, raw_secret=raw_secret,
-                              username=username, client_id=client_id)
-    if zone:
-        existing_assignments = db.scalars(select(DeviceAssignment).where(
-            DeviceAssignment.device_id == device.id, DeviceAssignment.removed_at.is_(None))).all()
-        for ea in existing_assignments:
-            ea.removed_at = now
-            ea.removed_by = actor.user.id
-            ea.reason = ea.reason or "reassigned during provisioning"
-        db.add(DeviceAssignment(org_id=tok.org_id, device_id=device.id, zone_id=zone.id,
-                                installed_by=actor.user.id, reason="provisioning claim"))
-    tok.used_at = now
-    tok.claimed_by = actor.user.id
-    if tok.work_order_id:
-        wo = db.get(WorkOrder, tok.work_order_id)
-        if wo and wo.status in ("open", "scheduled"):
-            wo.status = "in_progress"
-    audit(db, org_id=tok.org_id, actor_user_id=actor.user.id, action="device.provisioned",
-          resource_type="device", resource_id=str(device.id),
-          metadata={"serial_uid": device.serial_uid, "zone_id": tok.zone_id, "work_order_id": tok.work_order_id}, request=request)
-    db.commit()
+        raise
+    finally:
+        restore_context(db, prior)
     return {
-        "device": _device_dict(db, device),
+        "device": device_out,
         "mqtt": {
             "host": settings.mqtt_host, "port": 8883 if settings.mqtt_tls else settings.mqtt_port,
             "tls": settings.mqtt_tls, "username": username, "password": raw_secret, "client_id": client_id,
@@ -382,8 +414,32 @@ def list_devices(actor: Actor = Depends(resolve_actor), db: Session = Depends(ge
     _require(actor, "devices.view", "devices.manage", "farm.view")
     if _is_platform(actor):
         raise HTTPException(403, "Use the platform device inventory endpoint")
-    rows = db.scalars(select(Device).where(Device.org_id == actor.org_id).order_by(desc(Device.id)).limit(500)).all()
-    return [_device_dict(db, d) for d in rows if _device_visible(db, actor, d)]
+    q = select(Device).where(Device.org_id == actor.org_id)
+    if actor.platform_staff and actor.grant:
+        if actor.grant.farm_id is not None:
+            allowed_zones = select(Zone.id).where(Zone.org_id == actor.org_id,
+                                                  Zone.farm_id == actor.grant.farm_id)
+            visible_devices = select(DeviceAssignment.device_id).where(
+                DeviceAssignment.org_id == actor.org_id,
+                DeviceAssignment.removed_at.is_(None),
+                DeviceAssignment.zone_id.in_(allowed_zones),
+            )
+            q = q.where(Device.id.in_(visible_devices))
+    elif actor.role not in ("owner", "admin"):
+        farm_ids = actor.farm_ids if actor.farm_ids is not None else set()
+        visible_devices = (
+            select(DeviceAssignment.device_id)
+            .join(Zone, Zone.id == DeviceAssignment.zone_id)
+            .where(
+                DeviceAssignment.org_id == actor.org_id,
+                DeviceAssignment.removed_at.is_(None),
+                Zone.org_id == actor.org_id,
+                Zone.farm_id.in_(farm_ids or {-1}),
+            )
+        )
+        q = q.where(Device.id.in_(visible_devices))
+    rows = db.scalars(q.order_by(desc(Device.id)).limit(500)).all()
+    return [_device_dict(db, d) for d in rows]
 
 
 @router.get("/devices/{device_id}")
@@ -638,7 +694,10 @@ def post_zone_telemetry(zone_id: int, body: LegacyTelemetryIn, request: Request,
         raise HTTPException(400, "ts must be a unix timestamp")
     if ts is not None:
         now = datetime.now(timezone.utc)
-        device_ts = datetime.fromtimestamp(float(ts), timezone.utc)
+        try:
+            device_ts = datetime.fromtimestamp(float(ts), timezone.utc)
+        except (OverflowError, OSError, ValueError) as exc:
+            raise HTTPException(400, "ts is outside the supported timestamp range") from exc
         if (device_ts - now).total_seconds() > settings.device_max_future_seconds:
             raise HTTPException(400, "Telemetry timestamp is in the future beyond allowed skew")
     else:
@@ -721,15 +780,26 @@ def list_alerts(status: Optional[str] = None, severity: Optional[str] = None,
                 limit: int = Query(default=100, ge=1, le=500),
                 actor: Actor = Depends(resolve_actor), db: Session = Depends(get_db)):
     _require(actor, "alerts.view", "farm.view")
-    q = select(Alert).where(Alert.org_id == actor.org_id).order_by(desc(Alert.ts), desc(Alert.id)).limit(limit * 2)
+    q = select(Alert).where(Alert.org_id == actor.org_id)
+    if actor.role not in ("owner", "admin"):
+        farm_ids: set[int] = set()
+        for f in db.scalars(select(Farm).where(Farm.org_id == actor.org_id)).all():
+            if can_access_farm(actor, f.id):
+                farm_ids.add(f.id)
+        zone_ids = list(db.scalars(select(Zone.id).where(
+            Zone.org_id == actor.org_id, Zone.farm_id.in_(farm_ids or {-1})).limit(5000)).all())
+        conditions = [Alert.zone_id.in_(zone_ids or [-1])]
+        if actor.platform_staff and actor.grant:
+            conditions.append(Alert.zone_id.is_(None))
+        q = q.where(or_(*conditions))
     if status:
         if status not in ("open", "acknowledged", "resolved"):
             raise HTTPException(400, "Invalid alert status")
         q = q.where(Alert.status == status)
     if severity:
         q = q.where(Alert.severity == severity)
-    rows = db.scalars(q).all()
-    return [_alert_dict(a) for a in rows if _alert_visible(db, actor, a)][:limit]
+    rows = db.scalars(q.order_by(desc(Alert.ts), desc(Alert.id)).limit(limit)).all()
+    return [_alert_dict(a) for a in rows]
 
 
 @router.post("/alerts/{alert_id}/acknowledge")
@@ -929,9 +999,15 @@ class TaskIn(BaseModel):
 @router.get("/tasks")
 def list_tasks(status: Optional[str] = None, actor: Actor = Depends(resolve_actor), db: Session = Depends(get_db)):
     _require(actor, "tasks.view", "tasks.complete", "farm.view")
-    q = select(Task).where(Task.org_id == actor.org_id).order_by(desc(Task.created_at)).limit(500)
+    farm_ids = {f.id for f in db.scalars(select(Farm).where(Farm.org_id == actor.org_id)).all()
+                if can_access_farm(actor, f.id)}
+    q = select(Task).where(Task.org_id == actor.org_id, Task.farm_id.in_(farm_ids or {-1}))
+    if actor.role == "field_employee" and actor.membership:
+        q = q.where(or_(Task.assignee_membership_id == actor.membership.id,
+                        Task.assignee_membership_id.is_(None)))
     if status:
         q = q.where(Task.status == status)
+    q = q.order_by(desc(Task.created_at)).limit(500)
     return [_task_dict(db, t) for t in db.scalars(q).all() if _task_visible(db, actor, t)]
 
 
@@ -946,7 +1022,7 @@ def create_task(body: TaskIn, request: Request, actor: Actor = Depends(resolve_a
     if body.priority not in ("low", "normal", "high", "urgent"):
         raise HTTPException(400, "Invalid priority")
     m = _member_for_org(db, actor, body.assignee_membership_id)
-    if m and body.zone_id is not None and m.role not in ("owner", "admin"):
+    if m and m.role not in ("owner", "admin"):
         assigned = db.scalar(select(FarmAssignment.id).where(FarmAssignment.membership_id == m.id,
                                                              FarmAssignment.farm_id == farm.id))
         if not assigned:
@@ -1005,6 +1081,11 @@ def update_task(task_id: int, body: TaskPatch, request: Request,
         t.due_at = body.due_at
     if "assignee_membership_id" in body.model_fields_set:
         m = _member_for_org(db, actor, body.assignee_membership_id)
+        if m and m.role not in ("owner", "admin"):
+            assigned = db.scalar(select(FarmAssignment.id).where(
+                FarmAssignment.membership_id == m.id, FarmAssignment.farm_id == t.farm_id))
+            if not assigned:
+                raise HTTPException(400, "Assignee does not have access to this farm")
         t.assignee_membership_id = body.assignee_membership_id
         if m:
             db.add(Notification(org_id=actor.org_id, user_id=m.user_id, type="task_assigned",
@@ -1434,7 +1515,8 @@ def farm_weather(farm_id: int, refresh: bool = False, request: Request = None,
     now = datetime.now(timezone.utc)
     latest = db.scalar(select(WeatherSnapshot).where(WeatherSnapshot.farm_id == farm.id)
                        .order_by(desc(WeatherSnapshot.ts)).limit(1))
-    if latest and not refresh and (now - latest.ts).total_seconds() < 1800:
+    if latest and ((now - latest.ts).total_seconds() < 1800 or (
+            refresh and (now - latest.ts).total_seconds() < 60)):
         return {"farm_id": farm.id, "source": latest.source, "ts": _iso(latest.ts), "cached": True,
                 "payload": latest.payload}
     if farm.latitude is None or farm.longitude is None:
@@ -1461,178 +1543,3 @@ def farm_weather(farm_id: int, refresh: bool = False, request: Request = None,
     db.add(snap)
     db.commit()
     return {"farm_id": farm.id, "source": snap.source, "ts": _iso(snap.ts), "cached": False, "payload": payload}
-
-
-# ---------------------------------------------------------------------------
-# Collaboration: conversations, messages, attachments (metadata)
-# ---------------------------------------------------------------------------
-def _conv_participant(db: Session, actor: Actor, conversation_id: int) -> tuple[Conversation, ConversationParticipant]:
-    c = db.get(Conversation, conversation_id)
-    if not c or c.org_id != actor.org_id or c.archived_at:
-        raise HTTPException(404, "Conversation not found")
-    p = db.scalar(select(ConversationParticipant).where(
-        ConversationParticipant.conversation_id == c.id, ConversationParticipant.user_id == actor.user.id,
-        ConversationParticipant.left_at.is_(None)))
-    if not p:
-        raise HTTPException(404, "Conversation not found")
-    return c, p
-
-
-def _conv_dict(db: Session, c: Conversation, actor: Actor) -> dict:
-    last = db.scalar(select(Message).where(Message.conversation_id == c.id, Message.deleted_at.is_(None))
-                     .order_by(desc(Message.created_at)).limit(1))
-    unread = db.scalar(select(func.count(Message.id)).join(
-        ConversationParticipant, ConversationParticipant.conversation_id == Message.conversation_id
-    ).where(Message.conversation_id == c.id, Message.sender_user_id != actor.user.id,
-            ConversationParticipant.user_id == actor.user.id,
-            or_(ConversationParticipant.last_read_at.is_(None), Message.created_at > ConversationParticipant.last_read_at))) or 0
-    return {"id": c.id, "farm_id": c.farm_id, "type": c.type, "name": c.name,
-            "created_by": c.created_by, "created_at": _iso(c.created_at), "archived_at": _iso(c.archived_at),
-            "last_message": None if not last else {"body": last.body[:200], "created_at": _iso(last.created_at),
-                                                   "sender_user_id": last.sender_user_id},
-            "unread": unread}
-
-
-class ConversationIn(BaseModel):
-    type: str = "direct"
-    name: Optional[str] = Field(default=None, max_length=160)
-    farm_id: Optional[int] = None
-    participant_user_ids: list[int] = Field(default_factory=list)
-
-
-@router.get("/conversations")
-def list_conversations(actor: Actor = Depends(resolve_actor), db: Session = Depends(get_db)):
-    _require(actor, "chat.use", "chat.use_readonly")
-    conv_ids = db.scalars(select(ConversationParticipant.conversation_id).where(
-        ConversationParticipant.user_id == actor.user.id, ConversationParticipant.left_at.is_(None))).all()
-    if not conv_ids:
-        return []
-    rows = db.scalars(select(Conversation).where(Conversation.id.in_(conv_ids), Conversation.org_id == actor.org_id,
-                                                 Conversation.archived_at.is_(None)).order_by(desc(Conversation.created_at))).all()
-    return [_conv_dict(db, c, actor) for c in rows]
-
-
-@router.post("/conversations", status_code=201)
-def create_conversation(body: ConversationIn, request: Request, actor: Actor = Depends(resolve_actor), db: Session = Depends(get_db)):
-    _require(actor, "chat.use")
-    if body.type not in ("direct", "group", "farm"):
-        raise HTTPException(400, "Invalid conversation type")
-    others = [uid for uid in dict.fromkeys(body.participant_user_ids) if uid != actor.user.id]
-    if body.type == "direct" and len(others) != 1:
-        raise HTTPException(400, "Direct conversations require exactly one other participant")
-    if body.type in ("group", "farm") and not others:
-        raise HTTPException(400, "Group conversations require participants")
-    if body.type in ("group", "farm") and not (body.name or "").strip():
-        raise HTTPException(400, "Conversation name is required")
-    if body.farm_id is not None:
-        _farm_access(db, actor, body.farm_id)
-    for uid in others:
-        u = db.get(User, uid)
-        m = db.scalar(select(Membership).where(Membership.org_id == actor.org_id, Membership.user_id == uid, Membership.status == "active"))
-        if not u or not m:
-            raise HTTPException(400, "Participant must be an active member of this organisation")
-        if m.role not in ("owner", "admin") and body.farm_id is not None:
-            assigned = db.scalar(select(FarmAssignment.id).where(FarmAssignment.membership_id == m.id,
-                                                                 FarmAssignment.farm_id == body.farm_id))
-            if not assigned:
-                raise HTTPException(400, "Participant is not assigned to this farm")
-    c = Conversation(org_id=actor.org_id, farm_id=body.farm_id, type=body.type,
-                     name=(body.name or "").strip() or None, created_by=actor.user.id)
-    db.add(c)
-    db.flush()
-    db.add(ConversationParticipant(org_id=actor.org_id, conversation_id=c.id, user_id=actor.user.id, role="owner"))
-    for uid in others:
-        db.add(ConversationParticipant(org_id=actor.org_id, conversation_id=c.id, user_id=uid, role="member"))
-    audit(db, org_id=actor.org_id, actor_user_id=actor.user.id, action="conversation.created",
-          resource_type="conversation", resource_id=str(c.id), metadata={"type": c.type, "participants": len(others) + 1}, request=request)
-    db.commit()
-    return _conv_dict(db, c, actor)
-
-
-@router.get("/conversations/{conversation_id}")
-def get_conversation(conversation_id: int, actor: Actor = Depends(resolve_actor), db: Session = Depends(get_db)):
-    _require(actor, "chat.use", "chat.use_readonly")
-    c, p = _conv_participant(db, actor, conversation_id)
-    out = _conv_dict(db, c, actor)
-    parts = db.scalars(select(ConversationParticipant).where(ConversationParticipant.conversation_id == c.id,
-                                                             ConversationParticipant.left_at.is_(None))).all()
-    out["participants"] = []
-    for part in parts:
-        u = db.get(User, part.user_id)
-        out["participants"].append({"user_id": part.user_id, "name": u.name if u else None,
-                                    "email": u.email if u else None, "role": part.role})
-    return out
-
-
-@router.get("/conversations/{conversation_id}/messages")
-def list_messages(conversation_id: int, limit: int = Query(default=100, ge=1, le=300),
-                  before_id: Optional[int] = None, actor: Actor = Depends(resolve_actor), db: Session = Depends(get_db)):
-    _require(actor, "chat.use", "chat.use_readonly")
-    c, _ = _conv_participant(db, actor, conversation_id)
-    q = select(Message).where(Message.conversation_id == c.id, Message.org_id == actor.org_id,
-                              Message.deleted_at.is_(None)).order_by(desc(Message.id)).limit(limit)
-    if before_id:
-        q = q.where(Message.id < before_id)
-    rows = list(db.scalars(q).all())
-    rows.reverse()
-    out = []
-    for m in rows:
-        sender = db.get(User, m.sender_user_id) if m.sender_user_id else None
-        out.append({"id": m.id, "conversation_id": m.conversation_id, "sender_user_id": m.sender_user_id,
-                    "sender_name": sender.name if sender else "System", "body": m.body,
-                    "reply_to_id": m.reply_to_id, "created_at": _iso(m.created_at),
-                    "edited_at": _iso(m.edited_at)})
-    return out
-
-
-class MessageIn(BaseModel):
-    body: str = Field(min_length=1, max_length=4000)
-    reply_to_id: Optional[int] = None
-
-
-@router.post("/conversations/{conversation_id}/messages", status_code=201)
-def post_message(conversation_id: int, body: MessageIn, request: Request,
-                 actor: Actor = Depends(resolve_actor), db: Session = Depends(get_db)):
-    _require(actor, "chat.use")
-    c, p = _conv_participant(db, actor, conversation_id)
-    if body.reply_to_id is not None:
-        target = db.get(Message, body.reply_to_id)
-        if not target or target.conversation_id != c.id:
-            raise HTTPException(400, "Reply target not found in conversation")
-    now = datetime.now(timezone.utc)
-    m = Message(org_id=actor.org_id, conversation_id=c.id, sender_user_id=actor.user.id,
-                body=body.body.strip(), reply_to_id=body.reply_to_id, created_at=now)
-    db.add(m)
-    p.last_read_at = now
-    db.flush()
-    audit(db, org_id=actor.org_id, actor_user_id=actor.user.id, action="message.created",
-          resource_type="message", resource_id=str(m.id), metadata={"conversation_id": c.id}, request=request)
-    db.commit()
-    return {"id": m.id, "conversation_id": c.id, "sender_user_id": actor.user.id,
-            "sender_name": actor.user.name, "body": m.body, "reply_to_id": m.reply_to_id,
-            "created_at": _iso(m.created_at)}
-
-
-@router.post("/conversations/{conversation_id}/read")
-def mark_conversation_read(conversation_id: int, actor: Actor = Depends(resolve_actor), db: Session = Depends(get_db)):
-    c, p = _conv_participant(db, actor, conversation_id)
-    p.last_read_at = datetime.now(timezone.utc)
-    db.commit()
-    return {"ok": True}
-
-
-@router.delete("/conversations/{conversation_id}/messages/{message_id}")
-def delete_message(conversation_id: int, message_id: int, request: Request,
-                   actor: Actor = Depends(resolve_actor), db: Session = Depends(get_db)):
-    c, _ = _conv_participant(db, actor, conversation_id)
-    m = db.get(Message, message_id)
-    if not m or m.conversation_id != c.id:
-        raise HTTPException(404, "Message not found")
-    if m.sender_user_id != actor.user.id and actor.role not in ("owner", "admin"):
-        raise HTTPException(403, "Only the sender or an administrator can delete a message")
-    m.deleted_at = datetime.now(timezone.utc)
-    m.body = "[deleted]"
-    audit(db, org_id=actor.org_id, actor_user_id=actor.user.id, action="message.deleted",
-          resource_type="message", resource_id=str(m.id), request=request)
-    db.commit()
-    return {"ok": True}

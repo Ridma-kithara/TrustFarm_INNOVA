@@ -53,10 +53,19 @@ def set_context(
 
 
 def clear_context(db: Session) -> None:
-    db.info["tf_context"] = dict(_DEFAULTS)
+    restore_context(db, dict(_DEFAULTS))
+
+
+def get_context(db: Session) -> dict:
+    return {**_DEFAULTS, **db.info.get("tf_context", {})}
+
+
+def restore_context(db: Session, ctx: dict) -> None:
+    values = {**_DEFAULTS, **(ctx or {})}
+    db.info["tf_context"] = values
     if db.in_transaction():
-        for key, value in _DEFAULTS.items():
-            db.execute(text("SELECT set_config(:k, :v, true)"), {"k": key, "v": value})
+        for key, value in values.items():
+            db.execute(text("SELECT set_config(:k, :v, true)"), {"k": key, "v": str(value)})
 
 
 def get_db():

@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import desc, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .auth import (
@@ -22,7 +23,7 @@ from .auth import (
     revoke_all_sessions,
 )
 from .config import settings
-from .db import get_db
+from .db import get_context, get_db, restore_context, set_context
 from .models import (
     Alert, AuditLog, Conversation, ConversationParticipant, Device, DeviceAssignment,
     DeviceCredential, EnergyRecord, ExportJob, Farm, FarmAssignment, Invitation, Membership,
@@ -581,17 +582,29 @@ def legacy_create_user(body: LegacyUserIn, request: Request, actor: Actor = Depe
         farm = db.get(Farm, body.farm_id)
         if not farm or farm.org_id != actor.org_id:
             raise HTTPException(400, "Farm not found")
-    if db.scalar(select(User).where(User.email == body.email.lower().strip())):
-        raise HTTPException(409, "Email already exists")
+    email = body.email.lower().strip()
     role_map = {"farmer": "field_employee", "officer": "farm_manager", "admin": "admin"}
     new_role = role_map[body.role]
     if new_role == "admin" and actor.role not in ("owner", "admin"):
         raise HTTPException(403, "Insufficient role")
     _check_entitlement(db, actor.org_id, "max_members")
-    u = User(email=body.email.lower().strip(), name=body.name.strip(), role=body.role, farm_id=body.farm_id,
-             password_hash=hash_password(body.password), status="active")
-    db.add(u)
-    db.flush()
+    # Identity rows are global; creation requires a narrow platform-scoped transaction
+    # step and then returns to the actor's tenant context for membership/audit writes.
+    prior = get_context(db)
+    set_context(db, platform=True)
+    try:
+        if db.scalar(select(User).where(User.email == email)):
+            raise HTTPException(409, "Account could not be created")
+        u = User(email=email, name=body.name.strip(), role=body.role, farm_id=body.farm_id,
+                 password_hash=hash_password(body.password), status="active")
+        db.add(u)
+        try:
+            db.flush()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(409, "Account could not be created")
+    finally:
+        restore_context(db, prior)
     m = Membership(org_id=actor.org_id, user_id=u.id, role=new_role, status="active", invited_by=actor.user.id,
                    joined_at=datetime.now(timezone.utc))
     db.add(m)
@@ -729,10 +742,17 @@ def platform_customer_status(org_id: int, body: CustomerStatusIn, request: Reque
         raise HTTPException(404, "Customer not found")
     previous = org.status
     org.status = body.status
-    if body.status in ("suspended", "closed"):
+    if body.status in ("suspended", "closing", "closed"):
         members = db.scalars(select(Membership).where(Membership.org_id == org.id)).all()
         for m in members:
             revoke_all_sessions(db, m.user_id, bump_token_version=True)
+        # Time-bound platform service grants cannot outlive org suspension/closure.
+        now = datetime.now(timezone.utc)
+        for g in db.scalars(select(ServiceGrant).where(
+                ServiceGrant.org_id == org.id, ServiceGrant.status == "active")).all():
+            g.status = "revoked"
+            g.revoked_at = now
+            g.revoked_by = actor.user.id
         settings_json = dict(org.settings or {})
         settings_json["status_reason"] = body.reason
         settings_json["status_changed_at"] = datetime.now(timezone.utc).isoformat()
@@ -949,7 +969,10 @@ def list_grants(actor: Actor = Depends(resolve_actor), db: Session = Depends(get
 @router.post("/service-grants", status_code=201)
 def create_grant(body: GrantIn, request: Request, actor: Actor = Depends(resolve_actor), db: Session = Depends(get_db)):
     _require_platform_actor(actor)
-    _require(actor, "orgs.manage", "workorders.manage", "platform.support")
+    # Only platform owners/admins may issue cross-tenant service grants.
+    _require(actor, "orgs.manage")
+    if actor.role not in ("platform_owner", "platform_admin"):
+        raise HTTPException(403, "Only platform owners/admins can issue service grants")
     if body.scope not in ("read", "write", "support", "work_order"):
         raise HTTPException(400, "Invalid grant scope")
     org = db.get(Organization, body.org_id)
@@ -989,7 +1012,9 @@ def create_grant(body: GrantIn, request: Request, actor: Actor = Depends(resolve
 @router.post("/service-grants/{grant_id}/revoke")
 def revoke_grant(grant_id: int, request: Request, actor: Actor = Depends(resolve_actor), db: Session = Depends(get_db)):
     _require_platform_actor(actor)
-    _require(actor, "orgs.manage", "workorders.manage", "platform.support")
+    _require(actor, "orgs.manage")
+    if actor.role not in ("platform_owner", "platform_admin"):
+        raise HTTPException(403, "Only platform owners/admins can revoke service grants")
     g = db.get(ServiceGrant, grant_id)
     if not g:
         raise HTTPException(404, "Grant not found")
@@ -1089,7 +1114,10 @@ class ExportIn(BaseModel):
     farm_ids: Optional[list[int]] = None
     zone_ids: Optional[list[int]] = None
     hours: int = Field(default=168, ge=1, le=24 * 366)
-    include_audit: bool = True
+    include_audit: bool = False
+
+
+MAX_EXPORT_ROWS = 50000
 
 
 @router.post("/exports", status_code=201)
@@ -1100,7 +1128,9 @@ def create_export(body: ExportIn, request: Request, actor: Actor = Depends(resol
     if body.type not in ("telemetry", "alerts", "tasks", "full"):
         raise HTTPException(400, "Unsupported export type")
     if body.format not in ("csv", "json"):
-        raise HTTPException(400, "Unsupported format")
+        raise HTTPException(400, "Unsupported export format")
+    if body.type == "full" and not actor.has("org.manage", "audit.view"):
+        raise HTTPException(403, "Full workspace export requires owner/admin or audit permission")
     # Resolve and authorise scope.
     farms = [f for f in db.scalars(select(Farm).where(Farm.org_id == actor.org_id)).all() if can_access_farm(actor, f.id)]
     if body.farm_ids is not None:
@@ -1126,27 +1156,27 @@ def create_export(body: ExportIn, request: Request, actor: Actor = Depends(resol
         if body.format == "csv" and body.type == "telemetry":
             rows = []
             data = db.scalars(select(Reading).where(Reading.zone_id.in_(zone_ids or [-1]), Reading.ts >= since)
-                              .order_by(Reading.ts)).all()
+                              .order_by(Reading.ts).limit(MAX_EXPORT_ROWS)).all()
             fields = ["id", "zone_id", "device_id", "ts", "soil1", "soil2", "temp", "hum", "rain", "flow", "batt_v", "batt_soc", "gen_w", "load_w"]
             for r in data:
                 rows.append({k: (_iso(getattr(r, k)) if k == "ts" else getattr(r, k)) for k in fields})
             filename = "telemetry"
         else:
             data = db.scalars(select(Reading).where(Reading.zone_id.in_(zone_ids or [-1]), Reading.ts >= since)
-                              .order_by(Reading.ts)).all()
+                              .order_by(Reading.ts).limit(MAX_EXPORT_ROWS)).all()
             rows = [{"id": r.id, "zone_id": r.zone_id, "device_id": r.device_id, "ts": _iso(r.ts),
                      "soil1": r.soil1, "soil2": r.soil2, "temp": r.temp, "hum": r.hum, "rain": r.rain,
                      "flow": r.flow, "batt_soc": r.batt_soc, "gen_w": r.gen_w, "load_w": r.load_w} for r in data]
             filename = "trustfarm-export"
     elif body.type == "alerts":
         data = db.scalars(select(Alert).where(Alert.org_id == actor.org_id, Alert.zone_id.in_(zone_ids or [-1]),
-                                               Alert.ts >= since).order_by(Alert.ts)).all()
+                                               Alert.ts >= since).order_by(Alert.ts).limit(MAX_EXPORT_ROWS)).all()
         rows = [{"id": a.id, "zone_id": a.zone_id, "ts": _iso(a.ts), "severity": a.severity, "code": a.code,
                  "message": a.message, "status": a.status, "acknowledged_at": _iso(a.acknowledged_at),
                  "resolved_at": _iso(a.resolved_at)} for a in data]
         filename = "alerts"
     elif body.type == "tasks":
-        data = db.scalars(select(Task).where(Task.org_id == actor.org_id, Task.farm_id.in_(farm_ids or [-1])).order_by(Task.id)).all()
+        data = db.scalars(select(Task).where(Task.org_id == actor.org_id, Task.farm_id.in_(farm_ids or [-1])).order_by(Task.id).limit(MAX_EXPORT_ROWS)).all()
         rows = [{"id": t.id, "farm_id": t.farm_id, "zone_id": t.zone_id, "title": t.title, "description": t.description,
                  "status": t.status, "priority": t.priority, "due_at": _iso(t.due_at), "completed_at": _iso(t.completed_at)} for t in data]
         filename = "tasks"
@@ -1162,9 +1192,10 @@ def create_export(body: ExportIn, request: Request, actor: Actor = Depends(resol
             "telemetry": rows,
             "alerts": [{"id": a.id, "zone_id": a.zone_id, "ts": _iso(a.ts), "severity": a.severity, "code": a.code,
                         "message": a.message, "status": a.status}
-                       for a in db.scalars(select(Alert).where(Alert.org_id == actor.org_id, Alert.zone_id.in_(zone_ids or [-1]))).all()],
+                       for a in db.scalars(select(Alert).where(Alert.org_id == actor.org_id, Alert.zone_id.in_(zone_ids or [-1]))
+                                           .limit(MAX_EXPORT_ROWS)).all()],
             "members": [{"id": m.id, "role": m.role, "status": m.status, "email": (db.get(User, m.user_id).email if db.get(User, m.user_id) else None)}
-                        for m in db.scalars(select(Membership).where(Membership.org_id == actor.org_id)).all()],
+                        for m in db.scalars(select(Membership).where(Membership.org_id == actor.org_id).limit(10000)).all()],
         }
         if body.include_audit:
             payload["audit_excerpt"] = [_serialize_audit(a) for a in db.scalars(
@@ -1387,13 +1418,19 @@ def update_ticket(ticket_id: int, body: TicketPatch, request: Request,
     if not is_platform:
         if t.org_id != actor.org_id:
             raise HTTPException(404, "Ticket not found")
-        # Customers may only add pause context or close/resolve? Service desk state is platform-managed.
         if actor.role not in ("owner", "admin"):
             raise HTTPException(403, "Only customer owners/admins can update tickets")
-        if body.status == "closed" and t.status not in ("resolved", "waiting_customer"):
-            raise HTTPException(409, "Ticket must be resolved before closing")
     else:
         _require(actor, "tickets.manage", "support.metadata")
+    if not is_platform:
+        if body.status is not None:
+            if body.status != "closed":
+                raise HTTPException(403, "Only support staff can set this ticket status")
+            if t.status not in ("resolved", "waiting_customer"):
+                raise HTTPException(409, "Ticket must be resolved before closing")
+        for field in ("priority", "assigned_to", "complaint_flag", "complaint_outcome", "root_cause_code"):
+            if getattr(body, field) is not None:
+                raise HTTPException(403, "Only support staff can update this ticket field")
     now = datetime.now(timezone.utc)
     if body.status is not None:
         if body.status not in ("open", "in_progress", "waiting_customer", "resolved", "closed"):
@@ -1422,10 +1459,16 @@ def update_ticket(ticket_id: int, body: TicketPatch, request: Request,
         t.assigned_to = body.assigned_to
         t.first_responded_at = t.first_responded_at or now
     if body.complaint_flag is not None:
+        if not is_platform:
+            raise HTTPException(403, "Only support staff can update complaint fields")
         t.complaint_flag = body.complaint_flag
     if body.complaint_outcome is not None:
+        if not is_platform:
+            raise HTTPException(403, "Only support staff can update complaint fields")
         t.complaint_outcome = body.complaint_outcome
     if body.root_cause_code is not None:
+        if not is_platform:
+            raise HTTPException(403, "Only support staff can update complaint fields")
         t.root_cause_code = body.root_cause_code
     if body.pause_reason is not None:
         t.pause_reason = body.pause_reason

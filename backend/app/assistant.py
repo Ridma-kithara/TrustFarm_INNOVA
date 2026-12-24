@@ -12,7 +12,7 @@ import time
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Generator, Optional
 
-from sqlalchemy import desc, func, select
+from sqlalchemy import desc, func, select, text
 from sqlalchemy.orm import Session
 
 from .auth import Actor, can_access_farm
@@ -386,21 +386,81 @@ def quota_state(db: Session, org_id: int, user_id: int) -> tuple[bool, str]:
     return True, "ok"
 
 
-def record_usage(db: Session, org_id: int, user_id: int, tokens_in: int, tokens_out: int,
-                 quota_hit: Optional[str] = None) -> None:
+def reserve_request(db: Session, org_id: int, user_id: int) -> tuple[bool, str]:
+    """Atomically reserve one user request against the daily quota.
+
+    Called inside the caller's transaction (the user message insert); a per-organisation
+    transaction advisory lock serialises concurrent quota decisions so N parallel requests
+    cannot all pass a check-then-increment race. The request is counted even when the
+    quota is already exhausted (deterministic fallback still answers and meters the call).
+    """
+    today = date.today()
+    db.execute(text("SELECT pg_advisory_xact_lock(:ns, :org)"),
+               {"ns": 0x54464151, "org": int(org_id)})
+    row = db.scalar(select(AssistantUsage).where(
+        AssistantUsage.org_id == org_id, AssistantUsage.user_id == user_id,
+        AssistantUsage.period == today).with_for_update())
+    org_rows = list(db.scalars(select(AssistantUsage).where(
+        AssistantUsage.org_id == org_id, AssistantUsage.period == today)))
+    user_requests = int(row.requests or 0) if row else 0
+    total_tokens = sum(int(r.tokens_in or 0) + int(r.tokens_out or 0) for r in org_rows)
+    if user_requests >= settings.assistant_daily_requests_per_user:
+        ok, reason = False, "user_daily_request_limit"
+    elif total_tokens >= settings.assistant_daily_tokens_per_org:
+        ok, reason = False, "org_daily_token_limit"
+    else:
+        ok, reason = True, "ok"
+    if not row:
+        row = AssistantUsage(org_id=org_id, user_id=user_id, period=today,
+                             requests=0, tokens_in=0, tokens_out=0,
+                             estimated_cost_cents=0.0, limit_state="ok")
+        db.add(row)
+    row.requests = user_requests + 1
+    row.limit_state = "quota_exceeded" if not ok else "ok"
+    row.updated_at = datetime.now(timezone.utc)
+    db.flush()
+    return ok, reason
+
+
+def record_tokens(db: Session, org_id: int, user_id: int, tokens_in: int, tokens_out: int,
+                  quota_hit: Optional[str] = None) -> None:
+    """Record response token usage for a request already reserved by reserve_request()."""
     today = date.today()
     row = db.scalar(select(AssistantUsage).where(
-        AssistantUsage.org_id == org_id, AssistantUsage.user_id == user_id, AssistantUsage.period == today))
-    cost = ((tokens_in / 1_000_000) * settings.assistant_cost_in_per_million_cents +
-            (tokens_out / 1_000_000) * settings.assistant_cost_out_per_million_cents)
+        AssistantUsage.org_id == org_id, AssistantUsage.user_id == user_id,
+        AssistantUsage.period == today).with_for_update())
+    cost = ((int(tokens_in or 0) / 1_000_000) * settings.assistant_cost_in_per_million_cents +
+            (int(tokens_out or 0) / 1_000_000) * settings.assistant_cost_out_per_million_cents)
+    if not row:
+        row = AssistantUsage(org_id=org_id, user_id=user_id, period=today,
+                             requests=1, tokens_in=0, tokens_out=0,
+                             estimated_cost_cents=0.0, limit_state="ok")
+        db.add(row)
+    row.tokens_in = int(row.tokens_in or 0) + int(tokens_in or 0)
+    row.tokens_out = int(row.tokens_out or 0) + int(tokens_out or 0)
+    row.estimated_cost_cents = round(float(row.estimated_cost_cents or 0.0) + cost, 5)
+    if quota_hit:
+        row.limit_state = "quota_exceeded"
+    row.updated_at = datetime.now(timezone.utc)
+
+
+def record_usage(db: Session, org_id: int, user_id: int, tokens_in: int, tokens_out: int,
+                 quota_hit: Optional[str] = None) -> None:
+    """Legacy combined counter retained for callers that do not pre-reserve a request."""
+    today = date.today()
+    row = db.scalar(select(AssistantUsage).where(
+        AssistantUsage.org_id == org_id, AssistantUsage.user_id == user_id,
+        AssistantUsage.period == today).with_for_update())
+    cost = ((int(tokens_in or 0) / 1_000_000) * settings.assistant_cost_in_per_million_cents +
+            (int(tokens_out or 0) / 1_000_000) * settings.assistant_cost_out_per_million_cents)
     if not row:
         row = AssistantUsage(org_id=org_id, user_id=user_id, period=today,
                              requests=0, tokens_in=0, tokens_out=0,
                              estimated_cost_cents=0.0, limit_state="ok")
         db.add(row)
     row.requests = int(row.requests or 0) + 1
-    row.tokens_in = int(row.tokens_in or 0) + int(tokens_in)
-    row.tokens_out = int(row.tokens_out or 0) + int(tokens_out)
+    row.tokens_in = int(row.tokens_in or 0) + int(tokens_in or 0)
+    row.tokens_out = int(row.tokens_out or 0) + int(tokens_out or 0)
     row.estimated_cost_cents = round(float(row.estimated_cost_cents or 0.0) + cost, 5)
     row.limit_state = "quota_exceeded" if quota_hit else "ok"
     row.updated_at = datetime.now(timezone.utc)

@@ -101,34 +101,29 @@ def ensure_backend_identity() -> bool:
     """Idempotently create the ingestion client role/ACL and shared backend account."""
     if not settings.mqtt_enabled:
         return False
+    dev_topics = [f"tf/v1/devices/+/telemetry", "tf/v1/devices/+/status", "tf/v1/devices/+/events"]
+    legacy_topic = "trustfarm/zone/+/telemetry"
     commands: list[dict] = [
         {"command": "createRole", "rolename": BACKEND_ROLE},
-        {"command": "addRoleACL", "rolename": BACKEND_ROLE, "acltype": "publishClientSend",
-         "topic": "tf/v1/devices/+/telemetry", "allow": True, "priority": 0},
-        {"command": "addRoleACL", "rolename": BACKEND_ROLE, "acltype": "publishClientSend",
-         "topic": "tf/v1/devices/+/status", "allow": True, "priority": 0},
-        {"command": "addRoleACL", "rolename": BACKEND_ROLE, "acltype": "publishClientSend",
-         "topic": "tf/v1/devices/+/events", "allow": True, "priority": 0},
-        {"command": "addRoleACL", "rolename": BACKEND_ROLE, "acltype": "subscribePattern",
-         "topic": "tf/v1/devices/+/telemetry", "allow": True, "priority": 0},
-        {"command": "addRoleACL", "rolename": BACKEND_ROLE, "acltype": "subscribePattern",
-         "topic": "tf/v1/devices/+/status", "allow": True, "priority": 0},
-        {"command": "addRoleACL", "rolename": BACKEND_ROLE, "acltype": "subscribePattern",
-         "topic": "tf/v1/devices/+/events", "allow": True, "priority": 0},
-        {"command": "addRoleACL", "rolename": BACKEND_ROLE, "acltype": "publishClientReceive",
-         "topic": "tf/v1/devices/+/telemetry", "allow": True, "priority": 0},
-        {"command": "addRoleACL", "rolename": BACKEND_ROLE, "acltype": "publishClientReceive",
-         "topic": "tf/v1/devices/+/status", "allow": True, "priority": 0},
-        {"command": "addRoleACL", "rolename": BACKEND_ROLE, "acltype": "publishClientReceive",
-         "topic": "tf/v1/devices/+/events", "allow": True, "priority": 0},
+        # Ingestion is subscriber-only: the shared backend credential must never be able
+        # to publish telemetry, status or events as if it were a device.
+        *[{"command": "removeRoleACL", "rolename": BACKEND_ROLE, "acltype": "publishClientSend",
+           "topic": topic} for topic in dev_topics],
+        *[{"command": "removeRoleACL", "rolename": BACKEND_ROLE, "acltype": acltype,
+           "topic": legacy_topic} for acltype in ("publishClientSend", "subscribePattern", "publishClientReceive")],
     ]
+    for topic in dev_topics:
+        commands.append({"command": "addRoleACL", "rolename": BACKEND_ROLE, "acltype": "subscribePattern",
+                         "topic": topic, "allow": True, "priority": 0})
+        commands.append({"command": "addRoleACL", "rolename": BACKEND_ROLE, "acltype": "publishClientReceive",
+                         "topic": topic, "allow": True, "priority": 0})
     if settings.mqtt_allow_legacy:
         for acltype in ("publishClientSend", "subscribePattern", "publishClientReceive"):
             commands.append({
                 "command": "addRoleACL", "rolename": BACKEND_ROLE, "acltype": acltype,
-                "topic": "trustfarm/zone/+/telemetry", "allow": True, "priority": 0,
+                "topic": legacy_topic, "allow": True, "priority": 0,
             })
-    allow = ("already exists", "already has", "duplicate", "does not exist", "not found")
+    allow = ("already exists", "already has", "duplicate", "does not exist", "not found", "unable to find")
     # Role and ACLs are idempotent (duplicate ACL errors are tolerated).
     run_commands(commands, allow_errors=allow)
     # Client creation is handled separately because duplicate addClientRole returns a
@@ -139,14 +134,18 @@ def ensure_backend_identity() -> bool:
         existing = (resp[0].get("data") or {}).get("client") if resp else None
     except BrokerAdminError:
         existing = None
+    # Production (legacy disabled) pins the backend subscriber to its configured client id.
+    # Development with the legacy bridge keeps it unpinned so legacy demo tools can connect.
+    pinned_cid = "" if settings.mqtt_allow_legacy else settings.mqtt_backend_client_id
     client_cmds: list[dict] = []
     if existing is None:
-        client_cmds.append({"command": "createClient", "username": settings.mqtt_user,
-                            "password": settings.mqtt_password})
+        create_cmd = {"command": "createClient", "username": settings.mqtt_user,
+                      "password": settings.mqtt_password}
+        if pinned_cid:
+            create_cmd["clientid"] = pinned_cid
+        client_cmds.append(create_cmd)
     else:
-        # Shared server-side ingestion account intentionally does not pin a client id:
-        # operational diagnostics/legacy compatibility tools connect with ephemeral ids.
-        client_cmds.append({"command": "modifyClient", "username": settings.mqtt_user, "clientid": ""})
+        client_cmds.append({"command": "modifyClient", "username": settings.mqtt_user, "clientid": pinned_cid})
     role_names = {r.get("rolename") for r in (existing or {}).get("roles", []) if isinstance(r, dict)}
     if BACKEND_ROLE not in role_names:
         client_cmds.append({"command": "addClientRole", "username": settings.mqtt_user,

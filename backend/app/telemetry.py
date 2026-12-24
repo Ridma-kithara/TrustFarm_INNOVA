@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 import re
+import threading
 import time
 from collections import defaultdict, deque
 from datetime import datetime, timezone
@@ -25,18 +26,31 @@ log = logging.getLogger("trustfarm.ingest")
 DEVICE_TOPIC_RE = re.compile(r"^tf/v1/devices/([A-Za-z0-9_.:-]{1,128})/(telemetry|status|events)$")
 LEGACY_TOPIC_RE = re.compile(r"^trustfarm/zone/(\d+)/telemetry$")
 _rate_buckets: dict[str, deque] = defaultdict(deque)
+_rate_lock = threading.Lock()
+_MAX_RATE_BUCKETS = 5000
 
 
 def _rate_ok(key: str, limit: int | None = None) -> bool:
     limit = limit or settings.telemetry_rate_limit_per_minute
     now = time.time()
-    q = _rate_buckets[key]
-    while q and now - q[0] > 60:
-        q.popleft()
-    if len(q) >= limit:
-        return False
-    q.append(now)
-    return True
+    with _rate_lock:
+        q = _rate_buckets[key]
+        while q and now - q[0] > 60:
+            q.popleft()
+        allowed = len(q) < limit
+        if allowed:
+            q.append(now)
+        # Bound memory under hostile/random device identities.
+        if len(_rate_buckets) > _MAX_RATE_BUCKETS:
+            for k in list(_rate_buckets.keys()):
+                if len(_rate_buckets) <= _MAX_RATE_BUCKETS:
+                    break
+                if k == key:
+                    continue
+                dq = _rate_buckets.get(k)
+                if not dq or now - dq[-1] > 120:
+                    _rate_buckets.pop(k, None)
+    return allowed
 
 
 def _dead_letter(db: Session, *, org_id: Optional[int], device_uid: Optional[str], topic: str,

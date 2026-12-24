@@ -155,7 +155,8 @@ def assistant_status(actor: Actor = Depends(resolve_actor), db: Session = Depend
         "subscription": sub,
         "provider": assistant.provider_status(),
         "usage": assistant.usage_summary(db, actor.org_id, actor.user.id),
-        "org_usage_today": assistant.usage_summary(db, actor.org_id),
+        "org_usage_today": (assistant.usage_summary(db, actor.org_id)
+                            if "assistant.use" in actor.permissions else None),
         "limits": {
             "daily_requests_per_user": settings.assistant_daily_requests_per_user,
             "daily_tokens_per_org": settings.assistant_daily_tokens_per_org,
@@ -184,7 +185,8 @@ def assistant_usage(actor: Actor = Depends(resolve_actor), db: Session = Depends
     _require_assistant(actor)
     out = {
         "user": assistant.usage_summary(db, actor.org_id, actor.user.id),
-        "org": assistant.usage_summary(db, actor.org_id),
+        "org": (assistant.usage_summary(db, actor.org_id)
+                if "assistant.use" in actor.permissions else None),
         "limits": {"daily_requests_per_user": settings.assistant_daily_requests_per_user,
                    "daily_tokens_per_org": settings.assistant_daily_tokens_per_org},
     }
@@ -199,13 +201,15 @@ def assistant_usage(actor: Actor = Depends(resolve_actor), db: Session = Depends
 
 
 @router.get("/assistant/threads")
-def list_threads(actor: Actor = Depends(resolve_actor), db: Session = Depends(get_db)):
+def list_threads(q: Optional[str] = Query(default=None, max_length=100),
+                 actor: Actor = Depends(resolve_actor), db: Session = Depends(get_db)):
     _require_assistant(actor)
-    rows = db.scalars(
-        select(AssistantThread).where(AssistantThread.org_id == actor.org_id, AssistantThread.user_id == actor.user.id,
-                                      AssistantThread.archived_at.is_(None))
-        .order_by(desc(AssistantThread.id)).limit(100)
-    ).all()
+    query = select(AssistantThread).where(
+        AssistantThread.org_id == actor.org_id, AssistantThread.user_id == actor.user.id,
+        AssistantThread.archived_at.is_(None))
+    if q and q.strip():
+        query = query.where(AssistantThread.title.ilike(f"%{q.strip()}%"))
+    rows = db.scalars(query.order_by(desc(AssistantThread.id)).limit(100)).all()
     out = []
     for t in rows:
         item = _thread_dict(t)
@@ -255,6 +259,25 @@ def list_thread_messages(thread_id: int, limit: int = Query(default=100, ge=1, l
     return [_message_dict(m) for m in reversed(list(rows))]
 
 
+class ThreadPatch(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+
+
+@router.patch("/assistant/threads/{thread_id}")
+def rename_thread(thread_id: int, body: ThreadPatch, actor: Actor = Depends(resolve_actor),
+                  db: Session = Depends(get_db)):
+    _require_assistant(actor)
+    t = _thread_for_actor(db, actor, thread_id)
+    title = body.title.strip()
+    if not title:
+        raise HTTPException(400, "Title cannot be empty")
+    t.title = title[:120]
+    audit(db, org_id=actor.org_id, actor_user_id=actor.user.id, action="assistant.thread_renamed",
+          resource_type="assistant_thread", resource_id=str(t.id))
+    db.commit()
+    return _thread_dict(t)
+
+
 @router.delete("/assistant/threads/{thread_id}")
 def archive_thread(thread_id: int, actor: Actor = Depends(resolve_actor), db: Session = Depends(get_db)):
     _require_assistant(actor)
@@ -276,7 +299,8 @@ def _prepare_exchange(db: Session, actor: Actor, thread: AssistantThread, conten
     context = _assistant_context(db, actor, thread)
     history = _thread_history(db, thread.id)
     refusal = assistant.detect_refusal(content)
-    quota_ok, quota_reason = assistant.quota_state(db, actor.org_id, actor.user.id)
+    # Atomically reserve this request against the daily quota before any provider call.
+    quota_ok, quota_reason = assistant.reserve_request(db, actor.org_id, actor.user.id)
     if refusal:
         mode, reason = "refusal", "safety_refusal"
     elif not quota_ok:
@@ -325,7 +349,8 @@ def _save_assistant_reply(*, org_id: int, user_id: int, thread_id: int, content:
             tokens_out=int(tokens_out or 0), created_at=now,
         )
         s.add(msg)
-        assistant.record_usage(s, org_id, user_id, int(tokens_in or 0), int(tokens_out or 0), quota_hit)
+        # Request count was atomically reserved in _prepare_exchange; only add response tokens.
+        assistant.record_tokens(s, org_id, user_id, int(tokens_in or 0), int(tokens_out or 0), quota_hit)
         s.flush()
         msg_id = msg.id
         s.commit()
@@ -415,78 +440,97 @@ def stream_assistant_message(thread_id: int, body: MessageIn, actor: Actor = Dep
         provider_meta: dict = {}
         mode, reason = prep["mode"], prep["reason"]
         full_content = ""
-        yield _sse("start", {"thread_id": prep["thread_id"], "user_message_id": prep["user_message_id"],
-                             "mode": mode, "advisory_only": True})
-        if mode == "refusal":
-            full_content = prep["refusal"] or ""
-            provider_meta = {"provider": "policy", "model": None}
-            for i in range(0, len(full_content), 80):
-                yield _sse("delta", {"text": full_content[i:i + 80]})
-        elif mode == "fallback":
-            full_content = assistant.deterministic_answer(prep["content"], context, reason=prep["reason"])
-            provider_meta = {"provider": "deterministic", "model": None}
-            for i in range(0, len(full_content), 80):
-                yield _sse("delta", {"text": full_content[i:i + 80]})
-        else:
-            emitted = False
-            started = False
-            try:
-                for ev in assistant.provider.stream(facts, prep["history"], prep["content"]):
-                    if ev.get("type") == "delta":
-                        text = ev.get("text") or ""
-                        if text:
-                            started = True
-                            emitted = True
-                            full_content += text
-                            yield _sse("delta", {"text": text})
-                    elif ev.get("type") == "done":
-                        full_content = ev.get("content") or full_content
-                        tokens_in = int(ev.get("tokens_in", 0))
-                        tokens_out = int(ev.get("tokens_out", 0))
-                        provider_meta = {"provider": ev.get("provider", "gemini"), "model": ev.get("model")}
-            except Exception as exc:
-                log.warning("Assistant streaming failed: %s", type(exc).__name__)
-                fallback_reason = _fallback_reason_for_error(exc)
-                if emitted:
-                    # Mid-stream failure: surface an explicit finite notice and keep partial text marked degraded.
-                    notice = ("\n\n[The AI provider connection ended unexpectedly. This is a partial response only; "
-                              "verify field conditions and try again. " + assistant.ADVISORY_DISCLAIMER + "]")
-                    full_content += notice
-                    yield _sse("delta", {"text": notice})
-                    reason = "provider_error"
-                    provider_meta = {"provider": "gemini", "model": None, "partial": True}
-                    mode = "fallback"
-                else:
-                    mode = "fallback"
-                    reason = fallback_reason
-                    full_content = assistant.deterministic_answer(prep["content"], context, reason=fallback_reason)
-                    provider_meta = {"provider": "deterministic", "model": None}
-                    for i in range(0, len(full_content), 80):
-                        yield _sse("delta", {"text": full_content[i:i + 80]})
-            if mode == "provider" and not full_content.strip():
-                mode = "fallback"
-                reason = "provider_error"
-                full_content = assistant.deterministic_answer(prep["content"], context, reason="provider_error")
-                provider_meta = {"provider": "deterministic", "model": None}
-                yield _sse("delta", {"text": full_content})
-        meta = _build_provider_meta(provider_meta, mode, reason, citations)
-        quota_hit = prep["quota_reason"] if prep["reason"] == "quota_exceeded" else None
-        try:
+        saved = False
+
+        def persist_reply(meta_override: Optional[dict] = None) -> tuple[int, str, dict]:
+            nonlocal saved
+            meta = _build_provider_meta(provider_meta, mode, reason, citations)
+            if meta_override:
+                meta.update(meta_override)
+            quota_hit = prep["quota_reason"] if prep["reason"] == "quota_exceeded" else None
             msg_id, created_at = _save_assistant_reply(
                 org_id=prep["org_id"], user_id=prep["user_id"], thread_id=prep["thread_id"],
                 content=full_content, citations=citations, provider_meta=meta,
                 tokens_in=tokens_in, tokens_out=tokens_out, quota_hit=quota_hit,
             )
-            yield _sse("done", {
-                "thread_id": prep["thread_id"], "assistant_message_id": msg_id,
-                "content": full_content, "citations": citations, "provider_meta": meta,
-                "tokens_in": tokens_in, "tokens_out": tokens_out, "created_at": created_at,
-                "mode": mode, "degraded": mode != "provider", "reason": reason,
-                "advisory_only": True, "disclaimer": assistant.ADVISORY_DISCLAIMER,
-            })
-        except Exception as exc:
-            log.error("Failed to persist assistant reply: %s", type(exc).__name__)
-            yield _sse("error", {"message": "Reply could not be saved. Please retry.", "code": "persist_failed"})
+            saved = True
+            return msg_id, created_at, meta
+
+        try:
+            yield _sse("start", {"thread_id": prep["thread_id"], "user_message_id": prep["user_message_id"],
+                                 "mode": mode, "advisory_only": True})
+            if mode == "refusal":
+                full_content = prep["refusal"] or ""
+                provider_meta = {"provider": "policy", "model": None}
+                for i in range(0, len(full_content), 80):
+                    yield _sse("delta", {"text": full_content[i:i + 80]})
+            elif mode == "fallback":
+                full_content = assistant.deterministic_answer(prep["content"], context, reason=prep["reason"])
+                provider_meta = {"provider": "deterministic", "model": None}
+                for i in range(0, len(full_content), 80):
+                    yield _sse("delta", {"text": full_content[i:i + 80]})
+            else:
+                emitted = False
+                started = False
+                try:
+                    for ev in assistant.provider.stream(facts, prep["history"], prep["content"]):
+                        if ev.get("type") == "delta":
+                            text = ev.get("text") or ""
+                            if text:
+                                started = True
+                                emitted = True
+                                full_content += text
+                                yield _sse("delta", {"text": text})
+                        elif ev.get("type") == "done":
+                            full_content = ev.get("content") or full_content
+                            tokens_in = int(ev.get("tokens_in", 0))
+                            tokens_out = int(ev.get("tokens_out", 0))
+                            provider_meta = {"provider": ev.get("provider", "gemini"), "model": ev.get("model")}
+                except Exception as exc:
+                    log.warning("Assistant streaming failed: %s", type(exc).__name__)
+                    fallback_reason = _fallback_reason_for_error(exc)
+                    if emitted:
+                        # Mid-stream failure: surface an explicit finite notice and keep partial text marked degraded.
+                        notice = ("\n\n[The AI provider connection ended unexpectedly. This is a partial response only; "
+                                  "verify field conditions and try again. " + assistant.ADVISORY_DISCLAIMER + "]")
+                        full_content += notice
+                        yield _sse("delta", {"text": notice})
+                        reason = "provider_error"
+                        provider_meta = {"provider": "gemini", "model": None, "partial": True}
+                        mode = "fallback"
+                    else:
+                        mode = "fallback"
+                        reason = fallback_reason
+                        full_content = assistant.deterministic_answer(prep["content"], context, reason=fallback_reason)
+                        provider_meta = {"provider": "deterministic", "model": None}
+                        for i in range(0, len(full_content), 80):
+                            yield _sse("delta", {"text": full_content[i:i + 80]})
+                if mode == "provider" and not full_content.strip():
+                    mode = "fallback"
+                    reason = "provider_error"
+                    full_content = assistant.deterministic_answer(prep["content"], context, reason="provider_error")
+                    provider_meta = {"provider": "deterministic", "model": None}
+                    yield _sse("delta", {"text": full_content})
+            try:
+                msg_id, created_at, meta = persist_reply()
+                yield _sse("done", {
+                    "thread_id": prep["thread_id"], "assistant_message_id": msg_id,
+                    "content": full_content, "citations": citations, "provider_meta": meta,
+                    "tokens_in": tokens_in, "tokens_out": tokens_out, "created_at": created_at,
+                    "mode": mode, "degraded": mode != "provider", "reason": reason,
+                    "advisory_only": True, "disclaimer": assistant.ADVISORY_DISCLAIMER,
+                })
+            except Exception as exc:
+                log.error("Failed to persist assistant reply: %s", type(exc).__name__)
+                yield _sse("error", {"message": "Reply could not be saved. Please retry.", "code": "persist_failed"})
+        except GeneratorExit:
+            # Client disconnected mid-stream: persist any partial answer without yielding.
+            if not saved and full_content.strip():
+                try:
+                    persist_reply({"partial": True, "reason": "client_disconnected", "degraded": True})
+                except Exception:
+                    log.warning("Failed to persist partial assistant reply after client disconnect")
+            raise
 
     return StreamingResponse(
         generator(), media_type="text/event-stream",
