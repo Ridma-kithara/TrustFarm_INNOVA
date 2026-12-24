@@ -65,7 +65,15 @@ denies all subscriptions.
 ## Verification status
 
 Source updated for the `tf/v1` device protocol, per-device credentials,
-sequence numbers, NVS buffering and optional TLS. **Not compiled or flashed in
-this environment** because PlatformIO/Arduino ESP32 toolchains and physical
-hardware are unavailable; treat as code-reviewed foundation pending bench/pilot
-build and hardware test.
+sequence numbers, NVS buffering and optional TLS. **Compiled successfully for
+`esp32dev` with PlatformIO Core 6.2.0** (`pio run`, framework-arduinoespressif32
+4.0.0): RAM 16.0% (52,564 / 327,680 bytes), Flash 77.8% (1,020,219 / 1,310,720
+bytes), output `.pio/build/esp32dev/firmware.bin` (1,032,320 bytes, SHA-256
+`5e048e9a7c6a6a764780c35bb1ed71257bc1f80a708674680eade5ac8393c3d4`; `.pio/` is
+git-ignored). See `docs/evidence/firmware_compile.txt`.
+
+**Not flashed and not hardware-tested:** no ESP32 board, sensors, power
+hardware or HIL bench was attached; no over-the-air broker TLS test, field soak,
+electrical/biogas certification, secure boot/signed OTA or calibration ran.
+Treat as a compiled code foundation pending bench/HIL and pilot validation; keep
+`MQTT_ALLOW_LEGACY=false` and configure broker TLS before any field use.
