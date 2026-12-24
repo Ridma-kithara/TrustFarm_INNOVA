@@ -1,194 +1,289 @@
+"""TrustFarm API application entry point.
+
+Modular monolith exposing versioned REST endpoints for web, mobile, IoT ingestion
+and platform operations. Security is enforced server-side and in PostgreSQL RLS.
+"""
+from __future__ import annotations
+
+import logging
+import re
+import threading
+import time
+import uuid
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, EmailStr
-from sqlalchemy import desc, select
-from sqlalchemy.orm import Session
+from fastapi.responses import JSONResponse, PlainTextResponse
+from sqlalchemy import func, select, text
 
-from . import energy, mqtt_client
-from .auth import current_user, hash_password, make_token, require_roles, verify_password
+from . import mqtt_client
+from .auth import hash_password
 from .config import settings
-from .db import SessionLocal, get_db
-from .models import (Alert, EnergyRecord, Farm, Reading, Recommendation, TrustResult, User, Zone)
-from .pipeline import process_reading
+from .db import SessionLocal, set_context
+from .models import Membership, Organization, Subscription, User, Zone, ZoneProfile
+from .routes_assistant import router as assistant_router
+from .routes_auth import router as auth_router
+from .routes_core import router as core_router
+from .routes_ops import router as ops_router
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+)
+log = logging.getLogger("trustfarm.api")
+
+APP_VERSION = "2.0.0"
+STARTED_AT = time.time()
+
+# Lightweight in-process metrics (no tenant identifiers or URLs with resource ids).
+_metrics_lock = threading.Lock()
+_metrics = {"requests_total": 0, "errors_5xx": 0, "errors_4xx": 0, "latency_ms_sum": 0.0,
+            "by_route": {}}
+
+# Auth endpoint abuse protection (defence in depth; PostgreSQL and account lockouts remain authoritative).
+_rate_lock = threading.Lock()
+_auth_hits: dict[str, list[float]] = {}
+_RATE_PATHS = {
+    "/auth/login": (max(1, settings.auth_rate_login_per_minute), 60.0),
+    "/auth/password-reset/request": (max(1, settings.auth_rate_password_reset_per_minute), 60.0),
+    "/auth/invitations/accept": (max(1, settings.auth_rate_invitations_per_minute), 60.0),
+    "/auth/refresh": (max(1, settings.auth_rate_refresh_per_minute), 60.0),
+}
+
+
+def _rate_limited(path: str, ip: str) -> Optional[int]:
+    for suffix, (limit, window) in _RATE_PATHS.items():
+        if path.endswith(suffix):
+            now = time.time()
+            key = f"{ip}:{suffix}"
+            with _rate_lock:
+                hits = [t for t in _auth_hits.get(key, []) if now - t < window]
+                if len(hits) >= limit:
+                    _auth_hits[key] = hits
+                    return int(max(1, window - (now - hits[0])))
+                hits.append(now)
+                _auth_hits[key] = hits
+            return None
+    return None
+
+
+def seed_initial_data() -> None:
+    """Ensure the seeded platform owner + demo customer owner exist. Idempotent."""
+    with SessionLocal() as db:
+        set_context(db, platform=True)
+        platform_org = db.scalar(select(Organization).where(Organization.slug == "platform"))
+        demo_org = db.scalar(select(Organization).where(Organization.slug == "demo-farm"))
+        if not platform_org or not demo_org:
+            raise RuntimeError("Database schema is not migrated: platform/demo organisations are missing")
+        email = settings.admin_email.lower().strip()
+        admin = db.scalar(select(User).where(User.email == email))
+        if not admin:
+            admin = User(email=email, name="Admin", role="admin", status="active",
+                         password_hash=hash_password(settings.admin_password))
+            db.add(admin)
+            db.flush()
+            log.info("Seeded initial administrator account")
+        elif admin.status != "active":
+            admin.status = "active"
+        if not admin.name:
+            admin.name = "Admin"
+        # Preserve the legacy role contract for the seeded administrator.
+        if admin.role != "admin":
+            admin.role = "admin"
+
+        for org, role in ((platform_org, "platform_owner"), (demo_org, "owner")):
+            m = db.scalar(select(Membership).where(Membership.org_id == org.id, Membership.user_id == admin.id))
+            if not m:
+                db.add(Membership(org_id=org.id, user_id=admin.id, role=role, status="active",
+                                  joined_at=datetime.now(timezone.utc)))
+        if not db.scalar(select(Subscription).where(Subscription.org_id == demo_org.id)):
+            db.add(Subscription(org_id=demo_org.id, plan_code="pilot", status="trial",
+                                entitlements={"max_farms": 5, "max_zones": 20, "max_members": 25,
+                                              "max_devices": 50, "assistant_enabled": False}))
+        # Ensure every active zone has at least one profile row even if added outside the API.
+        for zone in db.scalars(select(Zone)).all():
+            has_profile = db.scalar(select(ZoneProfile.id).where(ZoneProfile.zone_id == zone.id).limit(1))
+            if not has_profile:
+                db.add(ZoneProfile(org_id=zone.org_id, zone_id=zone.id,
+                                   soil_thresholds={"high_below": 25, "medium_below": 35, "wilting": 20},
+                                   irrigation_rules={"advisory_only": True}, model_profile="default-v1", version=1))
+        db.commit()
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    with SessionLocal() as db:  # seed admin
-        if not db.scalar(select(User).where(User.email == settings.admin_email)):
-            db.add(User(email=settings.admin_email, name="Admin", role="admin",
-                        password_hash=hash_password(settings.admin_password)))
-            db.commit()
-    client = mqtt_client.start()
-    yield
-    client.loop_stop()
+    settings.validate_runtime_secrets()
+    seed_initial_data()
+    mqtt_client.start()
+    log.info("TrustFarm API started environment=%s version=%s", settings.environment, APP_VERSION)
+    try:
+        yield
+    finally:
+        mqtt_client.stop()
 
 
-app = FastAPI(title="TrustFarm API", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app = FastAPI(
+    title="TrustFarm API",
+    version=APP_VERSION,
+    lifespan=lifespan,
+    docs_url="/docs" if settings.enable_docs else None,
+    redoc_url="/redoc" if settings.enable_docs else None,
+    openapi_url="/openapi.json" if settings.enable_docs else None,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origin_list,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Org-Id", "X-Request-ID"],
+    expose_headers=["X-Request-ID", "Retry-After"],
+)
 
 
-# ---------- schemas ----------
-class LoginIn(BaseModel):
-    email: EmailStr
-    password: str
+@app.middleware("http")
+async def request_guard(request: Request, call_next):
+    rid = (request.headers.get("x-request-id") or uuid.uuid4().hex)[:64]
+    request.state.request_id = rid
+    start = time.perf_counter()
+    path = request.url.path
+    client_ip = request.client.host if request.client else "unknown"
+    retry_after = _rate_limited(path, client_ip)
+    if retry_after is not None:
+        response = JSONResponse(
+            {"detail": "Too many requests. Please try again shortly.", "error": {"code": "rate_limited"},
+             "request_id": rid},
+            status_code=429, headers={"Retry-After": str(retry_after), "X-Request-ID": rid},
+        )
+        return response
+    try:
+        response = await call_next(request)
+    except Exception:  # pragma: no cover - safety net for unexpected middleware errors
+        log.exception("Unhandled request error request_id=%s path=%s", rid, path)
+        response = JSONResponse(
+            {"detail": "Internal server error", "error": {"code": "internal_error"}, "request_id": rid},
+            status_code=500,
+        )
+    response.headers["X-Request-ID"] = rid
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+    response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    if "Cache-Control" not in response.headers and not path.startswith(("/docs", "/openapi", "/redoc")):
+        response.headers["Cache-Control"] = "no-store"
+    duration_ms = (time.perf_counter() - start) * 1000.0
+    route = request.scope.get("route")
+    route_path = getattr(route, "path", None) or ("unmatched" if response.status_code in (404, 405) else "other")
+    status_code = response.status_code
+    with _metrics_lock:
+        _metrics["requests_total"] += 1
+        _metrics["latency_ms_sum"] += duration_ms
+        if status_code >= 500:
+            _metrics["errors_5xx"] += 1
+        elif status_code >= 400:
+            _metrics["errors_4xx"] += 1
+        key = f"{request.method} {route_path} {status_code}"
+        _metrics["by_route"][key] = _metrics["by_route"].get(key, 0) + 1
+        if len(_metrics["by_route"]) > 500:
+            # Bound cardinality even under hostile probing.
+            _metrics["by_route"] = dict(list(_metrics["by_route"].items())[-300:])
+    if path not in ("/health", "/ready", "/metrics"):
+        log.info("request method=%s path=%s status=%s duration_ms=%.1f request_id=%s",
+                 request.method, path, status_code, duration_ms, rid)
+    return response
 
 
-class UserIn(BaseModel):
-    email: EmailStr
-    name: str
-    password: str
-    role: str = "farmer"
-    farm_id: Optional[int] = None
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    rid = getattr(request.state, "request_id", None)
+    detail = exc.detail
+    headers = dict(exc.headers or {})
+    if rid:
+        headers.setdefault("X-Request-ID", rid)
+    return JSONResponse(
+        {"detail": detail, "error": {"code": f"http_{exc.status_code}", "message": str(detail)},
+         "request_id": rid},
+        status_code=exc.status_code, headers=headers,
+    )
 
 
-class TelemetryIn(BaseModel):
-    ts: Optional[float] = None
-    soil1: Optional[float] = None
-    soil2: Optional[float] = None
-    temp: Optional[float] = None
-    hum: Optional[float] = None
-    rain: Optional[float] = None
-    flow: Optional[float] = None
-    batt_v: Optional[float] = None
-    batt_soc: Optional[float] = None
-    gen_w: Optional[float] = None
-    load_w: Optional[float] = None
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    rid = getattr(request.state, "request_id", None)
+    # Return field locations/messages without echoing the submitted values.
+    errors = [{"loc": list(e.get("loc", [])), "msg": e.get("msg", "Invalid value"), "type": e.get("type")}
+              for e in exc.errors()]
+    return JSONResponse(
+        {"detail": "Request validation failed", "errors": errors,
+         "error": {"code": "validation_error", "message": "Request validation failed"},
+         "request_id": rid},
+        status_code=422,
+    )
 
 
-# ---------- helpers ----------
-def row(o, *cols):
-    return {c: getattr(o, c) for c in cols}
-
-
-def zone_for(db: Session, zone_id: int, user: User) -> Zone:
-    z = db.get(Zone, zone_id)
-    if not z:
-        raise HTTPException(404, "Zone not found")
-    if user.role == "farmer" and user.farm_id != z.farm_id:
-        raise HTTPException(403, "Not your farm")
-    return z
-
-
-def latest(db, model, zone_id):
-    return db.scalar(select(model).where(model.zone_id == zone_id).order_by(desc(model.id)).limit(1))
-
-
-# ---------- auth ----------
-@app.post("/auth/login")
-def login(body: LoginIn, db: Session = Depends(get_db)):
-    u = db.scalar(select(User).where(User.email == body.email))
-    if not u or not verify_password(body.password, u.password_hash):
-        raise HTTPException(401, "Wrong email or password")
-    return {"token": make_token(u), "user": row(u, "id", "email", "name", "role", "farm_id")}
-
-
-@app.get("/me")
-def me(user: User = Depends(current_user)):
-    return row(user, "id", "email", "name", "role", "farm_id")
-
-
-# ---------- farms / zones ----------
-@app.get("/zones")
-def zones(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    q = select(Zone, Farm).join(Farm, Farm.id == Zone.farm_id)
-    if user.role == "farmer":
-        q = q.where(Zone.farm_id == user.farm_id)
-    return [{"id": z.id, "name": z.name, "farm_id": f.id, "farm": f.name, "crop": f.crop}
-            for z, f in db.execute(q)]
-
-
-@app.get("/zones/{zone_id}/status")
-def status(zone_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    zone_for(db, zone_id, user)
-    r = latest(db, Reading, zone_id)
-    t = latest(db, TrustResult, zone_id)
-    rec = latest(db, Recommendation, zone_id)
-    return {
-        "reading": row(r, "ts", "soil1", "soil2", "temp", "hum", "rain", "flow",
-                       "batt_v", "batt_soc", "gen_w", "load_w") if r else None,
-        "trust": row(t, "ts", "level", "score", "flags") if t else None,
-        "recommendation": row(rec, "ts", "need", "forecast_soil", "irrigate", "advice", "reason") if rec else None,
-        "energy": energy.decide(r.batt_soc, r.gen_w, r.load_w) if r else None,
-    }
-
-
-@app.get("/zones/{zone_id}/readings")
-def readings(zone_id: int, hours: int = 24, user: User = Depends(current_user),
-             db: Session = Depends(get_db)):
-    zone_for(db, zone_id, user)
-    since = datetime.now(timezone.utc) - timedelta(hours=min(hours, 168))
-    rows = db.scalars(select(Reading).where(Reading.zone_id == zone_id, Reading.ts >= since)
-                      .order_by(Reading.ts)).all()
-    return [row(r, "ts", "soil1", "soil2", "temp", "hum", "rain", "flow",
-                "batt_soc", "gen_w", "load_w") for r in rows]
-
-
-@app.get("/zones/{zone_id}/trust-history")
-def trust_history(zone_id: int, hours: int = 24, user: User = Depends(current_user),
-                  db: Session = Depends(get_db)):
-    zone_for(db, zone_id, user)
-    since = datetime.now(timezone.utc) - timedelta(hours=min(hours, 168))
-    rows = db.scalars(select(TrustResult).where(TrustResult.zone_id == zone_id, TrustResult.ts >= since)
-                      .order_by(TrustResult.ts)).all()
-    return [row(r, "ts", "level", "score") for r in rows]
-
-
-@app.get("/alerts")
-def alerts(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    q = select(Alert).join(Zone, Zone.id == Alert.zone_id, isouter=True).order_by(desc(Alert.id)).limit(50)
-    if user.role == "farmer":
-        q = q.where(Zone.farm_id == user.farm_id)
-    return [row(a, "id", "zone_id", "ts", "severity", "message", "acknowledged") for a in db.scalars(q)]
-
-
-# ---------- device HTTP fallback ----------
-@app.post("/zones/{zone_id}/telemetry")
-def telemetry(zone_id: int, body: TelemetryIn, user: User = Depends(require_roles("admin")),
-              db: Session = Depends(get_db)):
-    if not db.get(Zone, zone_id):
-        raise HTTPException(404, "Zone not found")
-    return process_reading(db, zone_id, body.model_dump())
-
-
-# ---------- officer ----------
-@app.get("/officer/zones")
-def officer_zones(user: User = Depends(require_roles("officer", "admin")), db: Session = Depends(get_db)):
-    out = []
-    for z in db.scalars(select(Zone)):
-        r, t = latest(db, Reading, z.id), latest(db, TrustResult, z.id)
-        out.append({"zone_id": z.id, "zone": z.name, "farm_id": z.farm_id,
-                    "last_seen": r.ts if r else None, "trust": t.level if t else None,
-                    "score": t.score if t else None, "flags": t.flags if t else [],
-                    "batt_soc": r.batt_soc if r else None})
-    return out
-
-
-# ---------- admin ----------
-@app.get("/admin/users")
-def list_users(user: User = Depends(require_roles("admin")), db: Session = Depends(get_db)):
-    return [row(u, "id", "email", "name", "role", "farm_id") for u in db.scalars(select(User))]
-
-
-@app.post("/admin/users")
-def create_user(body: UserIn, user: User = Depends(require_roles("admin")), db: Session = Depends(get_db)):
-    if body.role not in ("farmer", "officer", "admin"):
-        raise HTTPException(400, "Invalid role")
-    if db.scalar(select(User).where(User.email == body.email)):
-        raise HTTPException(409, "Email already exists")
-    if body.farm_id is not None and not db.get(Farm, body.farm_id):
-        raise HTTPException(400, "Farm not found")
-    u = User(email=body.email, name=body.name, role=body.role, farm_id=body.farm_id,
-             password_hash=hash_password(body.password))
-    db.add(u)
-    db.commit()
-    return row(u, "id", "email", "name", "role", "farm_id")
+# Register all modules under the canonical /api/v1 prefix, the proxy-friendly /v1
+# prefix (nginx strips /api/) and the legacy root paths required by existing clients.
+for _prefix in ("/api/v1", "/v1", ""):
+    app.include_router(auth_router, prefix=_prefix)
+    app.include_router(core_router, prefix=_prefix)
+    app.include_router(ops_router, prefix=_prefix)
+    app.include_router(assistant_router, prefix=_prefix)
 
 
 @app.get("/health")
 def health():
-    return {"ok": True}
+    return {
+        "ok": True, "service": "trustfarm-api", "version": APP_VERSION,
+        "environment": settings.environment, "time": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@app.get("/ready")
+def ready():
+    checks: dict[str, object] = {}
+    ok = True
+    try:
+        with SessionLocal() as db:
+            set_context(db, platform=True)
+            db.execute(text("SELECT 1"))
+            orgs = db.scalar(select(func.count(Organization.id)))
+            migrated = db.scalar(text("SELECT to_regclass('public.schema_migrations') IS NOT NULL"))
+            checks["database"] = {"ok": True, "organisations": int(orgs or 0), "migrated": bool(migrated)}
+            if not migrated:
+                ok = False
+    except Exception as exc:
+        ok = False
+        checks["database"] = {"ok": False, "detail": type(exc).__name__}
+    from . import broker_admin
+    broker = broker_admin.broker_health()
+    checks["mqtt_broker"] = broker
+    # Broker degradation does not fail readiness of the HTTP API; ingestion loss is surfaced.
+    return JSONResponse({"ok": ok, "checks": checks, "time": datetime.now(timezone.utc).isoformat()},
+                        status_code=200 if ok else 503)
+
+
+@app.get("/metrics")
+def metrics():
+    with _metrics_lock:
+        snapshot = {k: v for k, v in _metrics.items() if k != "by_route"}
+        routes = dict(_metrics["by_route"])
+    lines = [
+        "# HELP trustfarm_requests_total Total HTTP requests processed",
+        "# TYPE trustfarm_requests_total counter",
+        f"trustfarm_requests_total {snapshot['requests_total']}",
+        "trustfarm_errors_4xx_total " + str(snapshot["errors_4xx"]),
+        "trustfarm_errors_5xx_total " + str(snapshot["errors_5xx"]),
+        "trustfarm_latency_ms_sum " + f"{snapshot['latency_ms_sum']:.2f}",
+        "trustfarm_uptime_seconds " + f"{time.time() - STARTED_AT:.0f}",
+    ]
+    with _metrics_lock:
+        for key, count in sorted(routes.items()):
+            method, route_path, status = key.split(" ", 2) if key.count(" ") >= 2 else ("GET", key, "0")
+            safe_route = re.sub(r"[^A-Za-z0-9_/{}.-]", "_", route_path)
+            lines.append(f'trustfarm_route_requests_total{{method="{method}",route="{safe_route}",status="{status}"}} {count}')
+    return PlainTextResponse("\n".join(lines) + "\n", media_type="text/plain; version=0.0.4")

@@ -41,6 +41,7 @@ class Reading(BaseModel):
 
 class HistoryIn(BaseModel):
     history: list[Reading]
+    thresholds: Optional[dict] = None
 
 
 def to_df(history: list[Reading]) -> pd.DataFrame:
@@ -67,6 +68,10 @@ def trust(body: HistoryIn):
 @app.post("/predict")
 def predict(body: HistoryIn):
     raw = to_df(body.history)
+    thresholds = body.thresholds or {}
+    high_below = float(thresholds.get("high_below", HIGH_BELOW))
+    medium_below = float(thresholds.get("medium_below", MEDIUM_BELOW))
+    wilting = float(thresholds.get("wilting", WILTING))
     if raw.empty:
         return {"forecast_soil": None, "need": None, "reason": "No data", "factors": {}}
     res = pd.DataFrame({
@@ -83,20 +88,21 @@ def predict(body: HistoryIn):
         need = str(M["clf"].predict(f[FORECAST_FEATURES])[0])
     else:  # fallback: persistence + trend
         forecast = soil + float(f["d1h"].iloc[0]) * 3
-        need = need_from_soil(forecast)
+        need = need_from_soil(forecast, high_below, medium_below)
 
     # crop-specific safety rule overrides the model
-    if soil < WILTING:
+    if soil < wilting:
         need = "High"
-    elif need == "Low" and soil < HIGH_BELOW:
+    elif need == "Low" and soil < high_below:
         need = "Medium"
 
     factors = {k: round(float(f[k].iloc[0]), 2) for k in ("soil", "d1h", "rain_6h", "temp")}
-    reason = explain(need, soil, forecast, factors)
-    return {"forecast_soil": round(forecast, 1), "need": need, "reason": reason, "factors": factors}
+    reason = explain(need, soil, forecast, factors, high_below, medium_below)
+    return {"forecast_soil": round(forecast, 1), "need": need, "reason": reason, "factors": factors,
+            "model_version": (M.get("meta", {}) or {}).get("version", "trained-v1") if "reg" in M else "rule-fallback"}
 
 
-def explain(need, soil, forecast, f):
+def explain(need, soil, forecast, f, high_below=HIGH_BELOW, medium_below=MEDIUM_BELOW):
     parts = [f"Soil moisture is {soil:.0f}% and is forecast to be {forecast:.0f}% in about 3 hours"]
     if f["d1h"] < -1:
         parts.append(f"it fell {abs(f['d1h']):.1f} points in the last hour")
@@ -104,6 +110,6 @@ def explain(need, soil, forecast, f):
         parts.append(f"{f['rain_6h']:.1f} mm of rain fell recently")
     elif f["temp"] > 32:
         parts.append(f"high temperature ({f['temp']:.0f}°C) speeds up drying")
-    limit = {"High": f"below the {HIGH_BELOW:.0f}% limit", "Medium": f"approaching the {MEDIUM_BELOW:.0f}% limit",
+    limit = {"High": f"below the {high_below:.0f}% limit", "Medium": f"approaching the {medium_below:.0f}% limit",
              "Low": "within the safe range"}[need]
     return "; ".join(parts) + f". Irrigation need: {need} ({limit})."

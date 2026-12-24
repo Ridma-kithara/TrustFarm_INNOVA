@@ -1,20 +1,99 @@
-from pydantic_settings import BaseSettings
+from functools import lru_cache
+from typing import List, Optional
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False)
+
+    environment: str = "development"
     database_url: str = "postgresql+psycopg2://trustfarm:trustfarm@localhost:5432/trustfarm"
+    migration_database_url: Optional[str] = None
+    app_db_password: str = "trustfarm_app_dev_pass"
     ai_url: str = "http://localhost:8001"
     jwt_secret: str = "dev-secret-change-me"
     jwt_hours: int = 12
+    access_token_minutes: int = 30
+    refresh_token_days: int = 14
     admin_email: str = "admin@trustfarm.local"
     admin_password: str = "change-me-now"
     mqtt_host: str = "localhost"
     mqtt_port: int = 1883
     mqtt_user: str = "backend"
     mqtt_password: str = ""
+    mqtt_enabled: bool = True
+    mqtt_allow_legacy: bool = True
+    mqtt_tls: bool = False
+    mqtt_tls_ca: Optional[str] = None
+    mqtt_admin_user: str = "admin"
+    mqtt_admin_password: str = "trustfarm-dev-dynsec-admin-change-me"
+    mqtt_backend_client_id: str = "trustfarm-backend"
     pump_w: float = 50
     soc_critical: float = 20
     soc_conserve: float = 40
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173"
+    enable_docs: bool = True
+    secret_key_required_in_prod: bool = True
+    device_max_clock_skew_seconds: int = 600
+    device_max_future_seconds: int = 120
+    telemetry_max_payload_bytes: int = 8192
+    telemetry_rate_limit_per_minute: int = 120
+    auth_rate_login_per_minute: int = 300
+    auth_rate_password_reset_per_minute: int = 30
+    auth_rate_invitations_per_minute: int = 120
+    auth_rate_refresh_per_minute: int = 300
+
+    # Assistant / Gemini Developer API. The key is only read server-side and is never returned.
+    gemini_api_key: Optional[str] = Field(default=None, repr=False)
+    gemini_model: str = ""
+    assistant_enabled_default: bool = False
+    assistant_daily_requests_per_user: int = 40
+    assistant_daily_tokens_per_org: int = 200_000
+    assistant_timeout_seconds: float = 45.0
+    assistant_max_retries: int = 2
+    assistant_max_output_tokens: int = 1200
+    assistant_temperature: float = 0.2
+    assistant_cost_in_per_million_cents: float = 0.0
+    assistant_cost_out_per_million_cents: float = 0.0
+
+    @property
+    def cors_origin_list(self) -> List[str]:
+        raw = self.cors_origins.strip()
+        if raw == "*":
+            return ["*"]
+        return [o.strip() for o in raw.split(",") if o.strip()]
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment.lower() in ("production", "prod")
+
+    def validate_runtime_secrets(self) -> None:
+        if not self.is_production:
+            return
+        weak_jwt = {"", "dev-secret-change-me", "change-this-to-a-long-random-string", "secret"}
+        weak_admin = {"", "change-me-now", "admin"}
+        weak_db = {"", "trustfarm", "change-me"}
+        if self.jwt_secret in weak_jwt or len(self.jwt_secret) < 32:
+            raise RuntimeError("Production startup refused: JWT_SECRET is missing or weak")
+        if self.admin_password in weak_admin or len(self.admin_password) < 12:
+            raise RuntimeError("Production startup refused: ADMIN_PASSWORD is missing or weak")
+        if self.admin_email.endswith(".local"):
+            raise RuntimeError("Production startup refused: ADMIN_EMAIL must not use a .local address")
+        if self.app_db_password in weak_db or self.app_db_password == "trustfarm_app_dev_pass":
+            raise RuntimeError("Production startup refused: APP_DB_PASSWORD is missing or weak")
+        if self.mqtt_admin_password in weak_db or self.mqtt_admin_password == "trustfarm-dev-dynsec-admin-change-me" or len(self.mqtt_admin_password) < 12:
+            raise RuntimeError("Production startup refused: MQTT_DYNSEC_PASSWORD is missing or weak")
+        if "trustfarm:trustfarm@" in self.database_url:
+            raise RuntimeError("Production startup refused: DATABASE_URL uses default credentials")
+        if "*" in self.cors_origin_list:
+            raise RuntimeError("Production startup refused: CORS wildcard is forbidden")
 
 
-settings = Settings()
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()

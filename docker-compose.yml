@@ -3,6 +3,7 @@ name: trustfarm_innova2026
 services:
   db:
     image: postgres:16
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-trustfarm}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-trustfarm}
@@ -20,15 +21,25 @@ services:
 
   mqtt:
     image: eclipse-mosquitto:2
+    restart: unless-stopped
+    environment:
+      MOSQUITTO_DYNSEC_PASSWORD: ${MQTT_DYNSEC_PASSWORD:-trustfarm-dev-dynsec-admin-change-me}
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
-      - ./mosquitto/passwd:/mosquitto/config/passwd:ro
+      - mqttdata:/mosquitto/data
     ports: ["1883:1883"]
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -h 127.0.0.1 -p 1883 -t '$$SYS/broker/version' -C 1 -W 3 -u admin -P \"$$MOSQUITTO_DYNSEC_PASSWORD\" >/dev/null 2>&1 || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
 
   ai_service:
     build: ./ai_service
+    restart: unless-stopped
     volumes:
-      - ./ai_service/models:/app/models
+      - ./ai_service/models:/app/models:ro
     ports: ["8001:8001"]
     healthcheck:
       test:
@@ -43,24 +54,46 @@ services:
 
   backend:
     build: ./backend
+    restart: unless-stopped
     env_file: .env
     environment:
-      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-trustfarm}:${POSTGRES_PASSWORD:-trustfarm}@db:5432/${POSTGRES_DB:-trustfarm}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-trustfarm_app_dev_pass}
+      DATABASE_URL: postgresql+psycopg2://tf_app:${APP_DB_PASSWORD:-trustfarm_app_dev_pass}@db:5432/${POSTGRES_DB:-trustfarm}
+      MIGRATION_DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-trustfarm}:${POSTGRES_PASSWORD:-trustfarm}@db:5432/${POSTGRES_DB:-trustfarm}
       AI_URL: http://ai_service:8001
       MQTT_HOST: mqtt
+      MQTT_ADMIN_USER: admin
+      MQTT_ADMIN_PASSWORD: ${MQTT_DYNSEC_PASSWORD:-trustfarm-dev-dynsec-admin-change-me}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173}
     depends_on:
       db:
         condition: service_healthy
       mqtt:
-        condition: service_started
+        condition: service_healthy
       ai_service:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
     ports: ["8000:8000"]
 
   web:
     build: ./web
-    depends_on: [backend]
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
     ports: ["3000:80"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
 
   # Optional fake sensor node: docker compose --profile demo up -d
   simulator:
@@ -94,3 +127,5 @@ services:
 volumes:
   pgdata:
     name: trustfarm_innova2026_pgdata
+  mqttdata:
+    name: trustfarm_innova2026_mqttdata

@@ -41,9 +41,9 @@ def trust_features(df: pd.DataFrame) -> pd.DataFrame:
     return t
 
 
-def need_from_soil(soil: float) -> str:
-    if soil < HIGH_BELOW:
+def need_from_soil(soil: float, high_below: float = HIGH_BELOW, medium_below: float = MEDIUM_BELOW) -> str:
+    if soil < high_below:
         return "High"
-    if soil < MEDIUM_BELOW:
+    if soil < medium_below:
         return "Medium"
     return "Low"
