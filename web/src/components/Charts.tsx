@@ -1,263 +1,306 @@
-import { useId, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Point } from "../api";
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
-type Series = {
-  key: "soil1" | "soil2" | "temp" | "batt_soc" | "gen_w" | "load_w";
-  name: string;
-  color: string;
-  fill?: boolean;
-};
+type Series = { name: string; color: string; values: Array<number | null> };
 
-const W = 600;
-const H = 220;
-const PAD = { left: 42, right: 14, top: 14, bottom: 28 };
-
-function smoothPath(pts: { x: number; y: number }[]) {
-  if (!pts.length) return "";
-  if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`;
-  let d = `M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)}`;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const p0 = pts[i - 1] ?? pts[i];
-    const p1 = pts[i];
-    const p2 = pts[i + 1];
-    const p3 = pts[i + 2] ?? p2;
-    const c1x = p1.x + (p2.x - p0.x) / 6;
-    const c1y = p1.y + (p2.y - p0.y) / 6;
-    const c2x = p2.x - (p3.x - p1.x) / 6;
-    const c2y = p2.y - (p3.y - p1.y) / 6;
-    d += ` C ${c1x.toFixed(2)} ${c1y.toFixed(2)}, ${c2x.toFixed(2)} ${c2y.toFixed(2)}, ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`;
-  }
-  return d;
+function extent(series: Series[]): [number, number] {
+  const vals: number[] = [];
+  for (const s of series) for (const v of s.values) if (typeof v === "number" && Number.isFinite(v)) vals.push(v);
+  if (!vals.length) return [0, 1];
+  let lo = Math.min(...vals);
+  let hi = Math.max(...vals);
+  if (lo === hi) { lo -= 1; hi += 1; }
+  const pad = (hi - lo) * 0.12;
+  return [lo - pad, hi + pad];
 }
 
-function TrendChart({
-  title,
-  subtitle,
-  icon,
-  data,
-  series,
-  unit,
-  domain,
-}: {
-  title: string;
-  subtitle: string;
-  icon: ReactNode;
-  data: (Point & { t: string })[];
-  series: Series[];
-  unit: string;
-  domain?: [number, number];
-}) {
-  const uid = useId().replace(/:/g, "");
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const [hover, setHover] = useState<number | null>(null);
-
-  const { points, xLabels, yTicks } = useMemo(() => {
-    const all = data.flatMap((p) => series.map((s) => p[s.key])).filter((v) => typeof v === "number" && Number.isFinite(v));
-    let lo = domain ? domain[0] : Math.min(...all);
-    let hi = domain ? domain[1] : Math.max(...all);
-    if (!all.length) {
-      lo = 0;
-      hi = 1;
-    }
-    if (!domain) {
-      if (hi === lo) {
-        hi += 1;
-        lo -= 1;
-      }
-      const pad = (hi - lo) * 0.12;
-      lo = Math.max(0, lo - pad);
-      hi += pad;
-    }
-    const plotW = W - PAD.left - PAD.right;
-    const plotH = H - PAD.top - PAD.bottom;
-    const n = Math.max(1, data.length - 1);
-    const pointsBySeries = series.map((s) =>
-      data.map((p, i) => ({
-        x: PAD.left + (i / n) * plotW,
-        y: PAD.top + (1 - ((p[s.key] - lo) / (hi - lo || 1))) * plotH,
-      }))
-    );
-    const labelCount = Math.min(5, data.length);
-    const labels = Array.from({ length: labelCount }, (_, i) => {
-      const idx = labelCount === 1 ? 0 : Math.round((i / (labelCount - 1)) * (data.length - 1));
-      return { idx, text: data[idx]?.t ?? "" };
-    });
-    const ticks = [0, 1, 2, 3].map((i) => lo + ((hi - lo) * i) / 3);
-    return { points: pointsBySeries, xLabels: labels, yTicks: ticks };
-  }, [data, series, domain]);
-
-  const plotW = W - PAD.left - PAD.right;
-  const plotH = H - PAD.top - PAD.bottom;
-  const n = Math.max(1, data.length - 1);
-
+export function Sparkline({
+  values, tone = "green", height = 38, ariaLabel,
+}: { values: Array<number | null>; tone?: "green" | "blue" | "amber" | "red" | "violet"; height?: number; ariaLabel?: string }) {
+  const id = useId();
+  const nums = values.map((v) => (typeof v === "number" && Number.isFinite(v) ? v : null));
+  const valid = nums.filter((v): v is number => v !== null);
+  if (valid.length < 2) {
+    return <div className="sparkline sparkline-empty" style={{ height }} aria-label={ariaLabel ?? "Not enough data"}><span>No trend yet</span></div>;
+  }
+  const w = 140, h = 40;
+  const lo = Math.min(...valid), hi = Math.max(...valid);
+  const span = hi - lo || 1;
+  const pts = nums.map((v, i) => {
+    if (v === null) return null;
+    const x = (i / (nums.length - 1)) * (w - 4) + 2;
+    const y = h - 4 - ((v - lo) / span) * (h - 10);
+    return [x, y] as const;
+  }).filter((p): p is readonly [number, number] => p !== null);
+  const line = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+  const area = `${line} L${pts[pts.length - 1][0].toFixed(1)},${h} L${pts[0][0].toFixed(1)},${h} Z`;
   return (
-    <section className="glass-card chart-card">
-      <header className="chart-head">
-        <div className="chart-icon">{icon}</div>
-        <div>
-          <h3>{title}</h3>
-          <p>{subtitle}</p>
-        </div>
-        {series.length > 1 ? (
-          <div className="chart-legend">
-            {series.map((s) => (
-              <span key={s.key}><i style={{ background: s.color }} />{s.name}</span>
-            ))}
-          </div>
-        ) : null}
-      </header>
-
-      {data.length === 0 ? (
-        <div className="chart-empty">No readings recorded yet. Start a simulator or sensor node to populate this trend.</div>
-      ) : (
-        <div className="chart-wrap" ref={wrapRef}>
-          <svg
-            className="trend-svg"
-            viewBox={`0 0 ${W} ${H}`}
-            role="img"
-            aria-label={`${title} chart`}
-            onMouseLeave={() => setHover(null)}
-            onMouseMove={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              const x = ((e.clientX - rect.left) / rect.width) * W;
-              const idx = Math.round(((x - PAD.left) / plotW) * n);
-              setHover(Math.max(0, Math.min(data.length - 1, idx)));
-            }}
-          >
-            <defs>
-              {series.map((s, si) =>
-                s.fill ? (
-                  <linearGradient id={`grad-${uid}-${si}`} key={s.key} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={s.color} stopOpacity="0.34" />
-                    <stop offset="100%" stopColor={s.color} stopOpacity="0.01" />
-                  </linearGradient>
-                ) : null
-              )}
-            </defs>
-
-            {yTicks.map((tick, i) => {
-              const y = PAD.top + (1 - i / 3) * plotH;
-              return (
-                <g key={i}>
-                  <line x1={PAD.left} x2={W - PAD.right} y1={y} y2={y} stroke="var(--chart-grid)" strokeDasharray="3 6" />
-                  <text x={PAD.left - 8} y={y + 4} textAnchor="end" className="chart-tick">
-                    {Math.abs(tick) >= 100 ? tick.toFixed(0) : tick.toFixed(1)}
-                  </text>
-                </g>
-              );
-            })}
-
-            {xLabels.map((l, i) => {
-              const x = PAD.left + (l.idx / n) * plotW;
-              return (
-                <text key={i} x={x} y={H - 8} textAnchor={i === 0 ? "start" : i === xLabels.length - 1 ? "end" : "middle"} className="chart-tick">
-                  {l.text}
-                </text>
-              );
-            })}
-
-            {series.map((s, si) => {
-              const path = smoothPath(points[si]);
-              const areaPath = `${path} L ${points[si][points[si].length - 1]?.x ?? PAD.left} ${PAD.top + plotH} L ${points[si][0]?.x ?? PAD.left} ${PAD.top + plotH} Z`;
-              return (
-                <g key={s.key}>
-                  {s.fill ? <path d={areaPath} fill={`url(#grad-${uid}-${si})`} /> : null}
-                  <path d={path} fill="none" stroke={s.color} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
-                </g>
-              );
-            })}
-
-            {hover !== null && (
-              <g>
-                <line
-                  x1={PAD.left + (hover / n) * plotW}
-                  x2={PAD.left + (hover / n) * plotW}
-                  y1={PAD.top}
-                  y2={PAD.top + plotH}
-                  stroke="var(--muted)"
-                  strokeOpacity="0.35"
-                  strokeDasharray="3 4"
-                />
-                {series.map((s, si) => {
-                  const p = points[si][hover];
-                  return p ? <circle key={s.key} cx={p.x} cy={p.y} r={4.5} fill={s.color} stroke="var(--surface-strong)" strokeWidth={2} /> : null;
-                })}
-              </g>
-            )}
-          </svg>
-
-          {hover !== null && data[hover] ? (
-            <div
-              className="chart-tooltip"
-              style={{
-                left: `${Math.min(82, Math.max(18, ((PAD.left + (hover / n) * plotW) / W) * 100))}%`,
-                top: 30,
-              }}
-            >
-              <div className="chart-tooltip-label">{data[hover].t}</div>
-              {series.map((s) => (
-                <div className="chart-tooltip-row" key={s.key}>
-                  <span className="tooltip-dot" style={{ background: s.color }} />
-                  <span>{s.name}</span>
-                  <b>{Number(data[hover][s.key]).toFixed(1)}{unit}</b>
-                </div>
-              ))}
-            </div>
-          ) : null}
-        </div>
-      )}
-    </section>
+    <div className={`sparkline sparkline-${tone}`} style={{ height }} role="img" aria-label={ariaLabel ?? `${tone} trend sparkline`}>
+      <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" width="100%" height="100%" aria-hidden="true">
+        <defs>
+          <linearGradient id={`sp-${id}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="currentColor" stopOpacity="0.28" />
+            <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path d={area} fill={`url(#sp-${id})`} stroke="none" />
+        <path d={line} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      </svg>
+    </div>
   );
 }
 
-export default function Charts({ points }: { points: Point[] }) {
-  const data = points.map((p) => ({
-    ...p,
-    t: new Date(p.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-  }));
+export function AreaChart({
+  series, labels, height = 240, unit = "", formatValue, ariaLabel, yDomain, showLegend = true,
+}: {
+  series: Series[];
+  labels: string[];
+  height?: number;
+  unit?: string;
+  formatValue?: (v: number) => string;
+  ariaLabel?: string;
+  yDomain?: [number, number];
+  showLegend?: boolean;
+}) {
+  const id = useId();
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const [active, setActive] = useState<number | null>(null);
+  const W = 720, H = 260;
+  const pad = { left: 44, right: 16, top: 16, bottom: 30 };
+  const n = Math.max(...series.map((s) => s.values.length), labels.length, 0);
+  const [lo, hi] = useMemo(() => {
+    if (yDomain) return yDomain;
+    if (!series.length) return [0, 1];
+    return extent(series);
+  }, [series, yDomain]);
+  const fmt = (v: number) => (formatValue ? formatValue(v) : `${Math.round(v * 10) / 10}${unit}`);
+  const xAt = (i: number) => pad.left + (n <= 1 ? 0 : (i / (n - 1)) * (W - pad.left - pad.right));
+  const yAt = (v: number) => pad.top + (1 - (v - lo) / (hi - lo || 1)) * (H - pad.top - pad.bottom);
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => lo + f * (hi - lo));
+  const gridYs = [0, 0.25, 0.5, 0.75, 1].map((f) => pad.top + f * (H - pad.top - pad.bottom));
+  const xTickIdx = n <= 1 ? [0] : Array.from(new Set([0, Math.floor((n - 1) * 0.25), Math.floor((n - 1) * 0.5), Math.floor((n - 1) * 0.75), n - 1]));
+
+  const indexFromPointer = (e: PointerEvent<HTMLDivElement>) => {
+    const el = wrapRef.current;
+    if (!el || n < 2) return 0;
+    const rect = el.getBoundingClientRect();
+    const rel = (e.clientX - rect.left) / rect.width;
+    const inner = Math.min(1, Math.max(0, (rel - pad.left / W) / (1 - (pad.left + pad.right) / W)));
+    return Math.round(inner * (n - 1));
+  };
+
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!n) return;
+    if (e.key === "ArrowRight") { e.preventDefault(); setActive((i) => Math.min(n - 1, (i ?? -1) + 1)); }
+    if (e.key === "ArrowLeft") { e.preventDefault(); setActive((i) => Math.max(0, (i ?? n) - 1)); }
+    if (e.key === "Home") { e.preventDefault(); setActive(0); }
+    if (e.key === "End") { e.preventDefault(); setActive(n - 1); }
+    if (e.key === "Escape") setActive(null);
+  };
+
+  const hasData = series.some((s) => s.values.some((v) => typeof v === "number" && Number.isFinite(v)));
+  if (!hasData) {
+    return <div className="chart-empty" style={{ height }} role="img" aria-label={ariaLabel ?? "No chart data"}><span>No validated readings in this window</span></div>;
+  }
+
+  const tipLeft = active === null ? 0 : Math.min(82, Math.max(4, (xAt(active) / W) * 100 - 12));
 
   return (
-    <div className="chart-grid">
-      <TrendChart
-        title="Soil moisture"
-        subtitle="Dual-probe volumetric moisture · last 24 hours"
-        icon={<span aria-hidden>💧</span>}
-        data={data}
-        unit="%"
-        domain={[0, 100]}
-        series={[
-          { key: "soil1", name: "Probe 1", color: "#16a36a" },
-          { key: "soil2", name: "Probe 2", color: "#4b8bf5" },
-        ]}
-      />
-      <TrendChart
-        title="Microclimate"
-        subtitle="Ambient temperature at the root zone"
-        icon={<span aria-hidden>🌡️</span>}
-        data={data}
-        unit="°C"
-        series={[{ key: "temp", name: "Temperature", color: "#f59e0b", fill: true }]}
-      />
-      <TrendChart
-        title="Battery state of charge"
-        subtitle="Available energy reserve · %"
-        icon={<span aria-hidden>🔋</span>}
-        data={data}
-        unit="%"
-        domain={[0, 100]}
-        series={[{ key: "batt_soc", name: "State of charge", color: "#16a36a", fill: true }]}
-      />
-      <TrendChart
-        title="Generation vs load"
-        subtitle="Instantaneous power balance · watts"
-        icon={<span aria-hidden>⚡</span>}
-        data={data}
-        unit=" W"
-        series={[
-          { key: "gen_w", name: "Generation", color: "#8b5cf6" },
-          { key: "load_w", name: "Load", color: "#64748b" },
-        ]}
-      />
+    <div className="chart-block">
+      {showLegend && series.length > 0 && (
+        <div className="chart-legend" aria-hidden="true">
+          {series.map((s) => (
+            <span key={s.name} className="legend-item"><i style={{ background: s.color }} />{s.name}</span>
+          ))}
+        </div>
+      )}
+      <div
+        ref={wrapRef}
+        className="chart-canvas"
+        style={{ height }}
+        tabIndex={0}
+        role="img"
+        aria-label={ariaLabel ?? `Line chart of ${series.map((s) => s.name).join(", ")}`}
+        onPointerMove={(e) => setActive(indexFromPointer(e))}
+        onPointerLeave={() => setActive(null)}
+        onKeyDown={onKey}
+        onBlur={() => setActive(null)}
+      >
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" width="100%" height="100%" aria-hidden="true">
+          <defs>
+            {series.map((s, si) => (
+              <linearGradient key={si} id={`area-${id}-${si}`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={s.color} stopOpacity={series.length > 1 ? 0.2 : 0.3} />
+                <stop offset="100%" stopColor={s.color} stopOpacity="0" />
+              </linearGradient>
+            ))}
+          </defs>
+          {gridYs.map((y, i) => (
+            <g key={i}>
+              <line x1={pad.left} x2={W - pad.right} y1={y} y2={y} className="chart-grid-line" />
+              <text x={pad.left - 8} y={y + 3.5} textAnchor="end" className="chart-axis-text">{fmt(ticks[ticks.length - 1 - i])}</text>
+            </g>
+          ))}
+          {xTickIdx.map((idx) => (
+            <text key={idx} x={xAt(idx)} y={H - 8} textAnchor={idx === 0 ? "start" : idx === n - 1 ? "end" : "middle"} className="chart-axis-text">
+              {labels[idx] ?? ""}
+            </text>
+          ))}
+          {series.map((s, si) => {
+            let d = "";
+            let started = false;
+            s.values.forEach((v, i) => {
+              if (typeof v !== "number" || !Number.isFinite(v)) { started = false; return; }
+              d += `${started ? "L" : "M"}${xAt(i).toFixed(1)},${yAt(v).toFixed(1)} `;
+              started = true;
+            });
+            if (!d) return null;
+            const areaD = `${d} L${xAt(s.values.length - 1).toFixed(1)},${H - pad.bottom} L${pad.left},${H - pad.bottom} Z`;
+            const lastIdx = s.values.reduce<number>((acc, v, i) => (typeof v === "number" ? i : acc), -1);
+            const lastV = lastIdx >= 0 ? s.values[lastIdx] : null;
+            return (
+              <g key={s.name}>
+                {si === 0 && <path d={areaD} fill={`url(#area-${id}-${si})`} />}
+                <path d={d} fill="none" stroke={s.color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                {lastIdx >= 0 && lastV !== null && (
+                  <circle cx={xAt(lastIdx)} cy={yAt(lastV)} r="3.5" fill={s.color} stroke="var(--surface-solid)" strokeWidth="1.5" />
+                )}
+              </g>
+            );
+          })}
+          {active !== null && (
+            <line x1={xAt(active)} x2={xAt(active)} y1={pad.top} y2={H - pad.bottom} className="chart-cursor" />
+          )}
+          {active !== null && series.map((s) => {
+            const v = s.values[active];
+            if (typeof v !== "number" || !Number.isFinite(v)) return null;
+            return <circle key={s.name} cx={xAt(active)} cy={yAt(v)} r="4.5" fill={s.color} stroke="var(--surface-solid)" strokeWidth="2" />;
+          })}
+        </svg>
+        {active !== null && (
+          <div className="chart-tooltip" style={{ left: `${tipLeft}%` }} role="status">
+            <span className="chart-tooltip-label">{labels[active] ?? `Point ${active + 1}`}</span>
+            {series.map((s) => (
+              <span key={s.name} className="chart-tooltip-row">
+                <i style={{ background: s.color }} />
+                {s.name}
+                <b>{typeof s.values[active] === "number" ? fmt(s.values[active] as number) : "—"}</b>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
+  );
+}
+
+export function BarChart({
+  items, height = 220, formatValue, ariaLabel,
+}: {
+  items: Array<{ label: string; value: number; color?: string }>;
+  height?: number;
+  formatValue?: (v: number) => string;
+  ariaLabel?: string;
+}) {
+  const max = Math.max(1, ...items.map((i) => i.value));
+  const fmt = formatValue ?? ((v: number) => String(Math.round(v * 10) / 10));
+  if (!items.length || items.every((i) => i.value === 0)) {
+    return <div className="chart-empty" style={{ height }} role="img" aria-label={ariaLabel ?? "No bar chart data"}><span>No data to plot yet</span></div>;
+  }
+  return (
+    <div className="bar-chart" style={{ height }} role="img" aria-label={ariaLabel ?? `Bar chart: ${items.map((i) => `${i.label} ${fmt(i.value)}`).join(", ")}`}>
+      {items.map((item) => (
+        <div className="bar-col" key={item.label}>
+          <span className="bar-value">{fmt(item.value)}</span>
+          <div className="bar-track">
+            <div className="bar-fill" style={{ height: `${Math.max(2, (item.value / max) * 100)}%`, background: item.color || "var(--accent)" }} />
+          </div>
+          <span className="bar-label">{item.label}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function DonutChart({
+  segments, size = 168, thickness = 16, centerValue, centerLabel, ariaLabel,
+}: {
+  segments: Array<{ label: string; value: number; color: string }>;
+  size?: number;
+  thickness?: number;
+  centerValue?: string;
+  centerLabel?: string;
+  ariaLabel?: string;
+}) {
+  const total = segments.reduce((sum, s) => sum + Math.max(0, s.value), 0);
+  const r = (size - thickness) / 2;
+  const c = 2 * Math.PI * r;
+  let offset = 0;
+  return (
+    <div className="donut-wrap" role="img" aria-label={ariaLabel ?? `${centerLabel ?? "Distribution"}: ${segments.map((s) => `${s.label} ${s.value}`).join(", ")}`}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--chart-track)" strokeWidth={thickness} />
+        {total > 0 && segments.map((s) => {
+          const frac = Math.max(0, s.value) / total;
+          const len = frac * c;
+          const dash = `${Math.max(0, len - 2)} ${c - Math.max(0, len - 2)}`;
+          const el = (
+            <circle
+              key={s.label}
+              cx={size / 2} cy={size / 2} r={r} fill="none" stroke={s.color} strokeWidth={thickness}
+              strokeDasharray={dash} strokeDashoffset={-offset} strokeLinecap="round"
+              transform={`rotate(-90 ${size / 2} ${size / 2})`}
+            />
+          );
+          offset += len;
+          return el;
+        })}
+      </svg>
+      <div className="donut-center">
+        <strong>{centerValue ?? total}</strong>
+        {centerLabel && <span>{centerLabel}</span>}
+      </div>
+    </div>
+  );
+}
+
+export function RadialGauge({
+  value, max = 100, min = 0, label, displayValue, tone = "green", size = 132, thickness = 11,
+}: {
+  value: number | null | undefined; max?: number; min?: number; label?: string; displayValue?: string;
+  tone?: "green" | "blue" | "amber" | "red" | "violet"; size?: number; thickness?: number;
+}) {
+  const v = typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : null;
+  const r = (size - thickness) / 2;
+  const c = Math.PI * r * 1.5; // 270deg arc
+  const frac = v === null ? 0 : (v - min) / (max - min || 1);
+  return (
+    <div className={`gauge gauge-${tone}`} role="img" aria-label={`${label ?? "Gauge"}: ${v === null ? "no data" : displayValue ?? v}`}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+        <circle
+          cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--chart-track)" strokeWidth={thickness}
+          strokeLinecap="round" strokeDasharray={`${c} ${2 * Math.PI * r}`} transform={`rotate(135 ${size / 2} ${size / 2})`}
+        />
+        {v !== null && (
+          <circle
+            cx={size / 2} cy={size / 2} r={r} fill="none" stroke="currentColor" strokeWidth={thickness}
+            strokeLinecap="round" strokeDasharray={`${c * frac} ${2 * Math.PI * r}`} transform={`rotate(135 ${size / 2} ${size / 2})`}
+          />
+        )}
+      </svg>
+      <div className="gauge-center">
+        <strong>{v === null ? "—" : displayValue ?? `${Math.round(v)}`}</strong>
+        {label && <span>{label}</span>}
+      </div>
+    </div>
+  );
+}
+
+export function MiniBars({ values, tone = "green" }: { values: number[]; tone?: "green" | "blue" | "amber" | "red" }) {
+  if (!values.length) return <span className="muted">—</span>;
+  const max = Math.max(1, ...values.map((v) => Math.abs(v)));
+  return (
+    <span className={`mini-bars mini-bars-${tone}`} aria-hidden="true">
+      {values.map((v, i) => <i key={i} style={{ height: `${Math.max(8, (Math.abs(v) / max) * 100)}%` }} />)}
+    </span>
   );
 }

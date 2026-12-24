@@ -1,198 +1,104 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { api, hasToken, setToken, User } from "./api";
-import {
-  DashboardIcon,
-  LeafIcon,
-  LogOutIcon,
-  ShieldIcon,
-  UsersIcon,
-} from "./components/Icons";
-import ThemeToggle from "./components/ThemeToggle";
-import Admin from "./pages/Admin";
-import Dashboard from "./pages/Dashboard";
-import Login from "./pages/Login";
-import Officer from "./pages/Officer";
+import { lazy, Suspense, type ReactNode } from "react";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { useAuth } from "./lib/auth";
+import Shell from "./components/Shell";
+import Landing from "./pages/Landing";
+import { AccessDeniedPage, NotFoundPage, PublicNotFoundPage, RouteFallback, WorkspaceSplash } from "./pages/Misc";
 
-type Tab = "dashboard" | "officer" | "admin";
+const LoginPage = lazy(() => import("./pages/AuthPages").then((m) => ({ default: m.LoginPage })));
+const AcceptInvitationPage = lazy(() => import("./pages/AuthPages").then((m) => ({ default: m.AcceptInvitationPage })));
+const ResetPasswordPage = lazy(() => import("./pages/AuthPages").then((m) => ({ default: m.ResetPasswordPage })));
 
-const META: Record<Tab, { label: string; eyebrow: string; icon: ReactNode }> = {
-  dashboard: { label: "Farm overview", eyebrow: "Live field intelligence", icon: <DashboardIcon size={19} /> },
-  officer: { label: "Officer console", eyebrow: "Multi-zone supervision", icon: <ShieldIcon size={19} /> },
-  admin: { label: "Administration", eyebrow: "People & access", icon: <UsersIcon size={19} /> },
-};
+const CustomerOverview = lazy(() => import("./pages/Overview").then((m) => ({ default: m.CustomerOverview })));
+const PlatformOverview = lazy(() => import("./pages/Overview").then((m) => ({ default: m.PlatformOverview })));
+const FarmsPage = lazy(() => import("./pages/Farms"));
+const FieldPage = lazy(() => import("./pages/Field"));
+const AlertsPage = lazy(() => import("./pages/Alerts"));
+const TasksPage = lazy(() => import("./pages/Tasks"));
+const DevicesRoute = lazy(() => import("./pages/Devices"));
+const CropsPage = lazy(() => import("./pages/Crops"));
+const AssistantPage = lazy(() => import("./pages/Assistant"));
+const ChatPage = lazy(() => import("./pages/Chat"));
+const ReportsPage = lazy(() => import("./pages/Reports"));
+const PeoplePage = lazy(() => import("./pages/People"));
+const AuditPage = lazy(() => import("./pages/Audit"));
+const SupportRoute = lazy(() => import("./pages/Support"));
+const SettingsPage = lazy(() => import("./pages/Settings"));
+const PlatformCustomersPage = lazy(() => import("./pages/PlatformCustomers"));
+const FleetPage = lazy(() => import("./pages/Fleet"));
+const DeadLettersPage = lazy(() => import("./pages/DeadLetters"));
+const WorkOrdersPage = lazy(() => import("./pages/WorkOrders"));
+const GrantsPage = lazy(() => import("./pages/Grants"));
+const ModelsPage = lazy(() => import("./pages/Models"));
 
-function Splash() {
-  return (
-    <div className="splash">
-      <div className="splash-mark"><LeafIcon size={30} /></div>
-      <p>Opening TrustFarm…</p>
-    </div>
-  );
+function Lazy({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<RouteFallback />}>{children}</Suspense>;
+}
+
+function RequireAuth({ children }: { children: ReactNode }) {
+  const { me, loading } = useAuth();
+  const location = useLocation();
+  if (loading && !me) return <WorkspaceSplash label="Restoring your session…" />;
+  if (!me) {
+    return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
+  }
+  return <>{children}</>;
+}
+
+function Guard({ perms, children }: { perms: string[]; children: ReactNode }) {
+  const { me, can } = useAuth();
+  if (!me) return <Navigate to="/login" replace />;
+  if (perms.length > 0 && !can(...perms)) return <AccessDeniedPage />;
+  return <>{children}</>;
+}
+
+function OverviewSwitch() {
+  const { isPlatform } = useAuth();
+  return isPlatform ? <PlatformOverview /> : <CustomerOverview />;
 }
 
 export default function App() {
-  const [user, setUser] = useState<User | null>(null);
-  const [checking, setChecking] = useState(hasToken());
-  const [tab, setTab] = useState<Tab>("dashboard");
-
-  const loadUser = async () => {
-    if (!hasToken()) {
-      setChecking(false);
-      return;
-    }
-    setChecking(true);
-    try {
-      setUser(await api.me());
-    } catch {
-      setToken(null);
-      setUser(null);
-    } finally {
-      setChecking(false);
-    }
-  };
-
-  useEffect(() => {
-    if (hasToken()) loadUser();
-    const onUnauthorized = () => {
-      setUser(null);
-      setToken(null);
-    };
-    window.addEventListener("tf:unauthorized", onUnauthorized);
-    return () => window.removeEventListener("tf:unauthorized", onUnauthorized);
-  }, []);
-
-  if (checking) return <Splash />;
-  if (!user) return <Login onDone={loadUser} />;
-
-  const tabs: Tab[] = ["dashboard"];
-  if (user.role !== "farmer") tabs.push("officer");
-  if (user.role === "admin") tabs.push("admin");
-  const activeTab = tabs.includes(tab) ? tab : "dashboard";
-  const initials = (user.name || user.email)
-    .split(/\s+/)
-    .map((p) => p[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-
   return (
-    <div className="app-shell">
-      <div className="ambient" aria-hidden="true">
-        <span className="orb orb-a" />
-        <span className="orb orb-b" />
-        <span className="orb orb-c" />
-        <span className="grid-noise" />
-      </div>
+    <Routes>
+      <Route path="/" element={<Landing />} />
+      <Route path="/login" element={<Lazy><LoginPage /></Lazy>} />
+      <Route path="/accept-invitation" element={<Lazy><AcceptInvitationPage /></Lazy>} />
+      <Route path="/reset-password" element={<Lazy><ResetPasswordPage /></Lazy>} />
 
-      <aside className="sidebar glass-panel">
-        <div className="brand">
-          <div className="brand-mark"><LeafIcon size={22} /></div>
-          <div>
-            <strong>TrustFarm</strong>
-            <span>SmartCrop AI</span>
-          </div>
-        </div>
+      <Route
+        path="/app"
+        element={(
+          <RequireAuth>
+            <Shell />
+          </RequireAuth>
+        )}
+      >
+        <Route index element={<Lazy><OverviewSwitch /></Lazy>} />
+        <Route path="farms" element={<Guard perms={["farm.view", "zones.manage", "farms.manage"]}><Lazy><FarmsPage /></Lazy></Guard>} />
+        <Route path="field" element={<Guard perms={["farm.view", "telemetry.view", "alerts.view"]}><Lazy><FieldPage /></Lazy></Guard>} />
+        <Route path="alerts" element={<Guard perms={["alerts.view"]}><Lazy><AlertsPage /></Lazy></Guard>} />
+        <Route path="tasks" element={<Guard perms={["tasks.view", "tasks.complete", "tasks.manage"]}><Lazy><TasksPage /></Lazy></Guard>} />
+        <Route path="devices" element={<Guard perms={["devices.view", "devices.manage", "platform.devices", "workorders.manage"]}><Lazy><DevicesRoute /></Lazy></Guard>} />
+        <Route path="crops" element={<Guard perms={["crops.view", "crops.manage", "equipment.manage"]}><Lazy><CropsPage /></Lazy></Guard>} />
+        <Route path="assistant" element={<Guard perms={["assistant.use", "assistant.use_limited"]}><Lazy><AssistantPage /></Lazy></Guard>} />
+        <Route path="chat" element={<Guard perms={["chat.use", "chat.use_readonly"]}><Lazy><ChatPage /></Lazy></Guard>} />
+        <Route path="reports" element={<Guard perms={["reports.view", "exports.create"]}><Lazy><ReportsPage /></Lazy></Guard>} />
+        <Route path="people" element={<Guard perms={["members.manage"]}><Lazy><PeoplePage /></Lazy></Guard>} />
+        <Route path="audit" element={<Guard perms={["audit.view", "platform.audit.view", "org.manage"]}><Lazy><AuditPage /></Lazy></Guard>} />
+        <Route path="support" element={<Guard perms={["tickets.view", "tickets.create", "tickets.manage"]}><Lazy><SupportRoute /></Lazy></Guard>} />
+        <Route path="settings" element={<Lazy><SettingsPage /></Lazy>} />
 
-        <nav className="side-nav" aria-label="Primary navigation">
-          <p className="nav-label">Workspace</p>
-          {tabs.map((t) => (
-            <button
-              key={t}
-              type="button"
-              className={`nav-item${activeTab === t ? " active" : ""}`}
-              onClick={() => setTab(t)}
-              aria-current={activeTab === t ? "page" : undefined}
-            >
-              {META[t].icon}
-              <span>{META[t].label}</span>
-            </button>
-          ))}
-        </nav>
+        <Route path="customers" element={<Guard perms={["orgs.manage", "platform.support", "platform.audit.view", "tickets.manage"]}><Lazy><PlatformCustomersPage /></Lazy></Guard>} />
+        <Route path="fleet" element={<Guard perms={["platform.audit.view", "platform.support", "orgs.manage", "tickets.manage", "workorders.manage"]}><Lazy><FleetPage /></Lazy></Guard>} />
+        <Route path="dead-letters" element={<Guard perms={["platform.devices", "platform.audit.view", "orgs.manage"]}><Lazy><DeadLettersPage /></Lazy></Guard>} />
+        <Route path="work-orders" element={<Guard perms={["workorders.request", "farm.view", "workorders.manage"]}><Lazy><WorkOrdersPage /></Lazy></Guard>} />
+        <Route path="grants" element={<Guard perms={["grants.manage", "org.manage", "platform.support", "workorders.manage", "orgs.manage"]}><Lazy><GrantsPage /></Lazy></Guard>} />
+        <Route path="models" element={<Guard perms={["assistant.models"]}><Lazy><ModelsPage /></Lazy></Guard>} />
 
-        <div className="sidebar-foot">
-          <div className="system-chip">
-            <span className="status-dot" />
-            <div>
-              <b>Field network</b>
-              <small>Live telemetry</small>
-            </div>
-          </div>
-          <div className="user-chip">
-            <div className="avatar">{initials}</div>
-            <div className="user-meta">
-              <b>{user.name || "TrustFarm user"}</b>
-              <span>{user.role}</span>
-            </div>
-            <button
-              type="button"
-              className="icon-btn"
-              title="Log out"
-              aria-label="Log out"
-              onClick={() => {
-                setToken(null);
-                setUser(null);
-              }}
-            >
-              <LogOutIcon size={18} />
-            </button>
-          </div>
-        </div>
-      </aside>
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
 
-      <div className="workspace">
-        <header className="topbar glass-panel">
-          <div className="topbar-title">
-            <span className="mobile-brand"><LeafIcon size={20} /></span>
-            <div>
-              <p>{META[activeTab].eyebrow}</p>
-              <h1>{META[activeTab].label}</h1>
-            </div>
-          </div>
-          <div className="topbar-actions">
-            <div className="topbar-user">
-              <span className="status-dot" />
-              <span>{user.name || user.email}</span>
-              <em>{user.role}</em>
-            </div>
-            <ThemeToggle />
-            <button
-              type="button"
-              className="icon-btn mobile-logout"
-              aria-label="Log out"
-              title="Log out"
-              onClick={() => {
-                setToken(null);
-                setUser(null);
-              }}
-            >
-              <LogOutIcon size={18} />
-            </button>
-          </div>
-        </header>
-
-        <main className="content">
-          <div className="page-enter" key={activeTab}>
-            {activeTab === "dashboard" && <Dashboard />}
-            {activeTab === "officer" && <Officer />}
-            {activeTab === "admin" && <Admin />}
-          </div>
-        </main>
-      </div>
-
-      <nav className="mobile-dock glass-panel" aria-label="Mobile navigation">
-        {tabs.map((t) => (
-          <button
-            key={t}
-            type="button"
-            className={activeTab === t ? "active" : ""}
-            onClick={() => setTab(t)}
-            aria-label={META[t].label}
-          >
-            {META[t].icon}
-            <span>{META[t].label.split(" ")[0]}</span>
-          </button>
-        ))}
-      </nav>
-    </div>
+      <Route path="*" element={<PublicNotFoundPage />} />
+    </Routes>
   );
 }
