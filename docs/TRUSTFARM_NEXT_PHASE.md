@@ -1,9 +1,9 @@
 # TrustFarm — Next-Phase Architecture, Audit and Product Plan
 
 **Document:** `docs/TRUSTFARM_NEXT_PHASE.md`  
-**Date:** 23 December 2026  
-**Status:** Independent architecture and product proposal for owner review — **implementation has not started**  
-**Audience:** Project owner, engineering team, design team, and any future engineering session that implements the approved roadmap
+**Date:** 23 December 2026 (Parts I–V); implementation addendum 24 December 2026 (Part VI)  
+**Status:** Parts I–V are the independent architecture and product proposal for owner review, preserved as the documentation-only audit record. **Part VI records the owner-authorised implementation delivery; see §57–§63.** Owner decisions `TF-DEC-01`–`TF-DEC-41` remain open.  
+**Audience:** Project owner, engineering team, design team, operators and any future engineering session maintaining the platform
 
 ---
 
@@ -18,7 +18,7 @@ Every material claim is labelled so that verified facts, my inferences, proposal
 | **[Proposal]** | My independent technical or product recommendation. Not approved yet. |
 | **[Owner decision]** | A business, commercial, or policy choice that only the owner can make. A recommended default is included, but the decision is reserved. |
 
-No secret, password, token, or credential value is reproduced in this document. No source file, schema, database record, container, volume, or existing document was changed; the only file created is this document.
+No secret, password, token, or credential value is reproduced in this document. No source file, schema, database record, container, volume, or existing document was changed by the Parts I–V audit; the only file created by that audit was this document. Part VI records the later owner-authorised implementation and documentation changes, and also contains no secret values.
 
 ---
 
@@ -80,8 +80,17 @@ No secret, password, token, or credential value is reproduced in this document. 
 54. [Complete traceability and QA completion](#54-complete-traceability-and-qa-completion)
 55. [Testability gap register and required evidence](#55-testability-gap-register-and-required-evidence)
 56. [Final audit conclusion and verification record](#56-final-audit-conclusion-and-verification-record)
+57. [Part VI scope, authority and baseline condition](#57-part-vi-scope-authority-and-baseline-condition)
+58. [Architecture, schema and product capabilities delivered](#58-architecture-schema-and-product-capabilities-delivered)
+59. [Requirement-to-delivery traceability matrix](#59-requirement-to-delivery-traceability-matrix)
+60. [Defects found and root-cause fixes during implementation](#60-defects-found-and-root-cause-fixes-during-implementation)
+61. [Executed verification evidence](#61-executed-verification-evidence)
+62. [Open owner decisions, blockers and production-readiness assessment](#62-open-owner-decisions-blockers-and-production-readiness-assessment)
+63. [Local run instructions and delivery record](#63-local-run-instructions-and-delivery-record)
 
 > **Reading note:** The document has five layers. **Part I (§1–18)** is the original architecture audit, business analysis and first roadmap. **Part II (§19–24)** is the deep functionality discovery: feature catalogue, workflows, release split and decisions D1–D20. **Part III (§25–37)** is the final production and coverage review: production security, disaster recovery, full customer lifecycle, hardware safety, privacy, assistant safety, support, operational UX, newly discovered features M01–M39, functional decomposition, catalogue corrections, one authoritative roadmap and a measurable production-readiness checklist. **Part IV (§38–48)** is the complete validation, verification, testing and quality-assurance specification for every layer. **Part V (§49–56)** is the final documentation audit: canonical identifier namespaces and alias registry, contradiction corrections, genuinely missing features M40–M46 and decisions D35–D41, the requirement-to-evidence traceability matrix, QA completion (HIL, rollback, UAT/pilot measurement) and the testability-gap register. Where earlier sections differ in ordering, priority, identifiers or timeline, **§35, the errata in §34.5 and the correction register in §51 are authoritative**; earlier sections are preserved as the audit history and rationale. The QA specification is a **proposed test contract** and does not claim these tests have been executed; all test result status is **planned / not executed** unless a future evidence record says otherwise.
+
+> **Part VI note (24 December 2026):** Following explicit owner authorisation, the platform described in Parts I–V was implemented in the repository. **Part VI (§57–§63)** records the delivered architecture, a requirement-to-delivery matrix with honest status labels, defect root causes, the verification evidence actually executed, remaining blockers and local run instructions. It does not rewrite Parts I–V; where Part V says implementation has not started or tests are planned/not executed, that was true for the audit and is superseded only by the evidence recorded in Part VI.
 
 ---
 
@@ -5061,3 +5070,219 @@ These checks validate the document's internal consistency, not product behaviour
 5. **Next action:** the owner reviews this document, assigns decision owners and records D1–D41 (especially D35–D41 for new features), approves or rejects Phase 0 only, and—if approved—authorises Phase 0 with the G0 evidence in §35/§36. No implementation should begin before explicit owner approval. **[Owner decision]**
 
 *End of Part V — End of document.*
+
+---
+
+# Part VI — Implementation delivery addendum (24 December 2026)
+
+> **Authority and honesty note.** Following explicit owner authorisation after the Parts I–V audit, the platform was implemented, tested and committed in this repository. Parts I–V remain the historical audit/planning record and are not rewritten. This Part VI records what was actually built, how each requirement family maps to it, which defects were found and fixed, what evidence was actually produced, and what remains blocked. It is an engineering delivery record, not a claim that any formal release gate (`TF-GATE-*`) has been approved.
+
+# 57. Part VI scope, authority and baseline condition
+
+## 57.1 Original condition and authorisation
+
+At the baseline commit (`fdbb14d`, 23 December 2026), the repository was a single-farm demonstration product: a legacy 8-table PostgreSQL schema with a demo farm and two zones, a single FastAPI backend with role checks not backed by database isolation, a shared Mosquitto password setup, a small React dashboard set (farmer/officer/admin views) and a Flutter viewer. The Part V audit accurately recorded that no multi-tenant schema, RLS, provisioning broker security, platform operations, assistant or unified workspace existed, and that no product test had been executed for those capabilities.
+
+The owner then explicitly authorised the full implementation, testing, documentation and GitHub release described by this specification, with two binding additions: (1) a Farm Assistant integrated through the **Gemini Developer API** using the official backend SDK with a securely supplied key, and (2) a premium, responsive, accessible UI/UX rebuild including purposeful 3D/animated visuals. The owner also required that existing data be preserved, that no owner decisions be invented, that no unsafe actuation be introduced, and that all claims be backed by actually executed verification.
+
+This Part VI describes the delivery at commits `e9534c8` (backend/platform/IoT/assistant/tests), `0855ec1` (web workspace), `6630dea` (mobile) and `a433354` (firmware source), plus the documentation/example configuration commit containing this addendum.
+
+## 57.2 Specification and requirement sections reviewed
+
+The implementation reviewed and applied:
+
+- **Parts I–III (§1–§37):** target product scope and modular-monolith architecture (§4–§5), multi-tenancy/identity/security design (§6), entity model and legacy migration constraints (§7), IoT/provisioning/telemetry and trust pipeline (§8), communication architecture (§9), assistant safety architecture (§10), UX design (§11), end-to-end scenarios (§12), customer lifecycle/commercial operations (§28), hardware/firmware safety boundary (§29), privacy/governance (§30), assistant safety/quality (§31), support (§32), operational UX/accessibility (§33), full feature/function decomposition (§34), authoritative roadmap and gates (§35) and the production-readiness checklist (§36).
+- **Part IV (§38–§48):** validation rules, business-logic/state-machine checks, authentication/authorisation and tenant-isolation verification, IoT verification, database integrity, API/integration tests, frontend/PWA/accessibility checks, security testing, performance measurement and test automation/release acceptance.
+- **Part V (§49–§56):** canonical namespaces (`TF-FEAT-*`, `TF-DEC-*`, `TF-WF-*`, `TF-RULE-*`, `TF-TC-*`, `TF-GATE-*`, `TF-EV-*`), correction register, new features `TF-FEAT-M40`–`TF-FEAT-M46` and decisions `TF-DEC-35`–`TF-DEC-41`, requirement traceability matrix (§54), HIL/rollback/UAT plans (§54.4–§54.6) and the testability-gap register (§55).
+- **Subsequent owner requirements:** server-side Gemini Developer API integration via `google-genai` with streaming, quotas, usage, safety, isolation and deterministic fallback; the modern unified workspace/visual redesign; mandatory measured load testing and honest final traceability.
+
+## 57.3 Delivery principles observed
+
+- **No owner decisions invented.** Every `TF-DEC-01`–`TF-DEC-41` remains open for owner determination. Where policy would otherwise be guessed (pricing, retention, legal terms, risk appetite, rollout budgets, hardware certification, BYOK, PHI), the implementation provides reversible technical foundations and states the dependency in §59 and §62.
+- **Existing data preserved.** Migrations are additive and idempotent; pre-migration database dumps were retained outside the repository; the live Docker volumes were not reset; demo data and legacy compatibility rows remain. The clean-database path was verified separately on an ephemeral instance.
+- **No secret values in the repository.** `.env` is ignored; `.env.example` contains placeholders only; the Gemini key is read server-side from environment/secrets and is never returned, logged or committed.
+- **Security enforced server-side and in PostgreSQL.** The runtime database login `tf_app` is `NOSUPERUSER` and `NOBYPASSRLS`; `FORCE ROW LEVEL SECURITY` applies to tenant tables; API permission checks and farm scope are applied in addition to RLS.
+- **Advisory-only boundary.** No pump/valve/doser actuation endpoint, tool or MQTT topic was introduced; assistant safety rules and tests refuse actuation/dosing requests.
+- **Honest reporting.** §59 labels each requirement family as implemented and verified, partially implemented, or blocked/not implemented; §61 separates executed evidence from work that could not run in this environment.
+
+# 58. Architecture, schema and product capabilities delivered
+
+| Area | Delivered implementation |
+|---|---|
+| Backend | FastAPI modular monolith in `backend/app/` with 121 route handlers across `routes_auth.py` (11), `routes_core.py` (45), `routes_ops.py` (54) and `routes_assistant.py` (11), mounted at `/api/v1`, `/v1` and legacy root aliases for existing clients. Modules cover auth/sessions, RBAC/policy, farm/zone operations, IoT ingestion, alerts/tasks/work orders, crops/equipment, chat, notifications, exports, support, platform operations, audit and assistant. `/health`, `/ready` and `/metrics` expose liveness, DB/migration readiness and in-process request counters. |
+| Database | PostgreSQL 16 with migrations `001_platform.sql`–`004_dead_letter_replay_policy.sql`, applied by `python -m app.migrate` using the owner connection (`MIGRATION_DATABASE_URL`). Verified live schema: 48 public tables, 44 with RLS + `FORCE ROW LEVEL SECURITY`, 50 policies; runtime role `tf_app` has `rolsuper=false` and `rolbypassrls=false`. `audit_logs` is append-only (privileges revoked from `tf_app` plus trigger). Migrations run in a transaction with the version record. |
+| Migrations | `001_platform.sql` creates the platform schema additively (also creating the legacy base tables with `IF NOT EXISTS` so an empty database can be provisioned by migrations alone), backfills legacy rows into `demo-farm`/`platform` organisations, creates `tf_app` and RLS policies. `002_rls_returning_policies.sql` fixes `INSERT … RETURNING` policies for tenant-less security/dead-letter/outbox rows. `003_session_org.sql` persists the active organisation on sessions. `004_dead_letter_replay_policy.sql` limits dead-letter updates to platform context. |
+| Broker / MQTT | Mosquitto 2 with the Dynamic Security plugin. The backend (`broker_admin.py`, `mqtt_client.py`, `telemetry.py`) reconciles its ingestion role/client and manages per-device clients, roles and topic ACLs through `$CONTROL/dynamic-security/v1`. Device clients have pinned client IDs (`device:<UID>`), publish-only ACLs for their own `tf/v1/devices/<UID>/telemetry`, `status`, `events` topics and no subscribe permission. Rotation and revocation remove/replace credentials. The legacy shared-topic bridge (`trustfarm/zone/<id>/telemetry`) is accepted only while `MQTT_ALLOW_LEGACY=true` and is off-switchable for production. |
+| Assistant | `backend/app/assistant.py` + `routes_assistant.py`: server-only Gemini adapter using `google-genai` with configurable/auto-discovered model, streaming SSE replies, threads/history/archive, feedback, usage accounting/cost fields, per-user daily request and per-org token quotas, bounded timeout/retries, safety refusal rules, scoped authorised farm context, explicit provider/mode/token details, and deterministic farm-context fallback on provider unavailability, errors, quota exhaustion or missing key. Organisation enablement and subscription entitlement gate access; disabled by default. |
+| AI service | `ai_service/` remains a separate FastAPI/scikit-learn trust/forecast/irrigation service consuming validated readings from the backend; model adapters and payload handling updated for the new pipeline. Models are synthetic-trained placeholders (`*.joblib` not committed). |
+| Web workspace | `web/` rebuilt as a single role-aware React 18 + TypeScript SPA: React Router 6 routes and permission guards, workspace switcher, adaptive navigation/mobile bottom dock, command palette, notification inbox, global search/filter/sort/pagination, confirmation dialogs, Settings (appearance/contrast/security/notifications), landing/login/invitation/reset pages and 23 lazy-loaded page modules. Custom CSS design system with Manrope/Fraunces variable fonts, light/dark/high-contrast themes synced across tabs, Framer Motion transitions, lazy Three.js 3D farm twin with fallback, custom SVG charts/tooltips, semantic/accessible controls, coarse-pointer 44 px targets and reduced-motion handling. Nginx serves immutable hashed assets, no-cache `index.html`, `/healthz`, and an unbuffered streaming-safe `/api/` proxy. |
+| Mobile | `mobile/` updated Flutter 3D-twin/showcase client: secure storage and rotation of refresh tokens, single retry after 401 refresh, optional MFA code field, server error display, `membership_role` label fallback and new API unit tests. |
+| Firmware source | `firmware/esp32/` source updated for `tf/v1`: per-device credentials/client, monotonic NVS-persisted sequence, `schema_version: 1`, receive-authoritative timestamps, bounded NVS offline ring with dropped counters/LWT status, optional TLS with mandatory root CA, and no actuation code. |
+| Deployment | `docker-compose.yml` runs `db`, `mqtt`, `ai_service`, `backend` (owner migration step then runtime as `tf_app`) and `web`, with healthchecks; demo simulators are under the optional `demo` profile. `tools/simulator.py` supports provisioned device mode (`--uid/--username/--password`) and the demo legacy bridge. |
+
+## 58.1 Security and isolation implementation notes
+
+- Authentication uses Argon2 password hashes, short-lived access JWTs, refresh-token rotation with hashed token records and reuse detection, per-session active organisation, login lockout, endpoint rate limits and production startup validation that refuses weak/default secrets or wildcard CORS.
+- RBAC maps platform roles (`platform_owner`, `platform_admin`, `support_agent`, `technician`) and customer roles (`owner`, `admin`, `farm_manager`, `field_employee`, `viewer`, `guest_consultant`) to explicit permissions; customer members may additionally be restricted to assigned farms. Platform staff do not get unrestricted tenant access; time-bound, audited service grants are required for support access.
+- Tenant data access always sets transaction-local PostgreSQL context (`set_config(..., true)`), so pooled connections do not leak context. RLS policies allow platform context explicitly for platform-only operations while tenant context sees only its own organisation.
+- The audit log records auth, tenancy, provisioning, platform, support, export, assistant and destructive actions with request IDs, actor, resource and bounded metadata; tenant views and platform views are RLS-filtered.
+- No secret is returned in API responses (the Gemini key is never serialised; invitation tokens are returned once for secure delivery; password reset tokens are not returned). Error responses avoid echoing submitted values.
+
+# 59. Requirement-to-delivery traceability matrix
+
+**Status legend:** `Implemented + verified` = code exists and the listed executed evidence passed. `Partially implemented` = the named subset exists and was tested, while other parts of the family are absent or externally blocked. `Blocked / not implemented` = no claim of delivery; the reason is stated. All owner decisions `TF-DEC-01`–`TF-DEC-41` remain open.
+
+| Requirement family / canonical IDs | Status | Delivered in this implementation | Remaining work, blockers and evidence |
+|---|---|---|---|
+| **A01–A21** Authentication, registration, recovery, sessions | **Implemented + verified (core)** | Login/logout, JWT access + rotating refresh tokens with reuse detection, session organisation persistence, lockout and auth rate limits, invite acceptance, TOTP MFA enroll/verify/disable, password-reset token mechanics with session revocation, self profile, `/me` memberships/permissions/workspace selection. | Email/SMS delivery of reset/invite messages is an external provider dependency; passkeys/SSO/SCIM (`TF-FEAT-A20`), personal API tokens (`TF-FEAT-A11`) and human-assisted privileged recovery (`TF-FEAT-M21`) are not implemented. Evidence: `tests/platform_test.py` auth/session/MFA/reset/lockout steps; UI login check. |
+| **B01–B12** Profile, preferences, personal data | **Partially implemented** | `/me` GET/PATCH for name, phone and locale (`en`/`si`/`ta`), notification preferences, theme/contrast preferences with cross-tab sync, audited profile changes, own-profile and permission display in Settings. | Email/phone re-verification, consent/activity history, formal DSR/portability self-service and retention rules depend on `TF-DEC-08`/`TF-DEC-23`/`TF-DEC-24` and are not built. Evidence: platform tests profile update; Playwright theme/high-contrast sync. |
+| **C01–C18** Organisation lifecycle, plans, export, closure | **Partially implemented** | Platform customer creation with owner invitation, organisation status transitions (`onboarding`/`active`/`suspended`/`closing`/`closed`) enforced server-side, separate subscription/plan records with entitlement limits (`max_farms`, `max_zones`, `max_members`, `max_devices`, `assistant_enabled`), closure request/cancel/cooling-off/complete with confirmation, session revocation and audit; CSV/JSON/full organisation exports with SHA-256 checksum, 24-hour expiry and audited downloads. | Payment/billing provider, invoices/tax/proration/renewal dunning automation, and legal/retention closure terms are not implemented; blocked by `TF-DEC-02`, `TF-DEC-16`, `TF-DEC-20`, `TF-DEC-26`, `TF-DEC-37`. Evidence: `tests/platform_test.py` lifecycle/closure/export steps; clean-DB checks. |
+| **TF-FEAT-EMP-01…14** Employees, roles, access, offboarding | **Partially implemented** | Single-use hashed invitations with role and farm scope, acceptance, membership role/farm updates, revocation, last-owner protection, farm-scoped authorisation, time-bound audited service grants for platform support, session revocation on removal/password reset, tenant-isolation tests. | Custom roles (`TF-FEAT-EMP-11`), effective-access explainer/preview (`TF-FEAT-M41`), customer-visible support-consent centre (`TF-FEAT-M22`) and formal access-review workflows are not built; blocked by `TF-DEC-06`, `TF-DEC-36`. Evidence: platform 38/38, IoT cross-tenant checks. |
+| **E01–E15** Farms, zones and field operations | **Implemented + verified (core)** | Farm and zone CRUD/archive, farm-scoped access, zone profile/threshold rules with versions, readings/history/trust history/status, advisories, crop cycles, harvests, equipment/inventory, resource logs, tasks/task updates, work orders, weather lookup with cached snapshot fallback, overview/report summaries. | Advanced estate analytics, bulk import, full agronomic survey layers and scheduled/saved reports are not built. External weather availability is provider-dependent. Evidence: platform tests, smoke tests, UI walks, load test. |
+| **F01–F25** Devices, provisioning, telemetry, trust, lifecycle | **Partially implemented** | Platform device inventory; provisioning tokens; device claim with per-device MQTT credentials/topic; Dynamic Security client-id pinning and topic ACLs; credential rotation/revocation; device assignment/health/history; `tf/v1` schema validation, numeric bounds, payload-size/rate limits, sequence/replay detection, dedupe, millisecond/device timestamp handling, `CLOCK_SKEW`/future flags with server receive time authoritative; trust results/engine version/device provenance; advisory irrigation and energy decisions; dead-letter capture and audited platform-only replay; provisioned simulator path. | Hardware/HIL verification, commissioning gate, theft/loss/blocklist evidence, RMA/disposal, secure boot/flash encryption/debug lockdown, signed OTA/anti-rollback, power-integrity diagnostics and field recall campaigns are not implemented (`TF-FEAT-M03`/`M09`/`M11`–`M13`/`M16`–`M20`/`M33`/`M40`). Local MQTT listener is plaintext by design for development; production TLS certificates/listener must be configured. Evidence: IoT 18/18, smoke 28/28, load test, live simulator test. |
+| **G01–G19** Notifications and communication | **Partially implemented** | In-app notification list/read/read-all/unread count and preferences, alert lifecycle (acknowledge/assign/resolve), conversation/chat messages with membership checks and read markers, support tickets, work orders and audit events for these actions. | External email/SMS/push delivery providers, durable outbox workers/retries/bounces, SLA clock/breach alerting (`TF-FEAT-M06`), complaint/CSAT/CAPA (`TF-FEAT-M07`), timezone/DST scheduler (`TF-FEAT-M27`) and delivery monitoring are not implemented. Evidence: platform test suite; UI notification/inbox checks. |
+| **H01–H24** Security, privacy and compliance controls | **Partially implemented** | RLS + FORCE RLS, least-privilege runtime role, server-side RBAC and farm scoping, append-only audit, platform service grants, auth/API rate limits, request IDs and security headers, input validation, production secret validation, secret-safe errors/logging, negative cross-tenant tests, migration hardening. | Retention/deletion/legal hold/DSR workflows depend on `TF-DEC-08`/`TF-DEC-23`/`TF-DEC-24`; backup/PITR/tenant restore drills (`TF-FEAT-M42`, `TF-DEC-21`/`TF-DEC-37`), encryption-at-rest/KMS/BYOK (`TF-FEAT-M45`, `TF-DEC-40`), upload malware scanning/object storage, SIEM/monitoring and an independent penetration test (`TF-DEC-22`) were not executed. Evidence: platform/IoT/smoke isolation checks, clean-DB RLS probes. |
+| **I01–I22** UX, accessibility, offline shell, search | **Implemented + verified (core)** | Unified role-aware workspace, real routes and guards, customer/farm/zone context handling, command palette, notification inbox, search/filter/sort/pagination, responsive layouts (360 px–desktop) with mobile dock/drawer, semantic headings/landmarks/tables, keyboard focus support, 44 px coarse-pointer targets, colour-independent trust badges, light/dark/high-contrast themes, reduced-motion handling, loading/empty/error/stale/offline indicators, 3D twin lazy loading with fallback and confirmation for destructive actions. | Formal WCAG 2.2 AA audit with assistive-technology/browser matrix (`TF-DEC-32`), complete localisation (`TF-DEC-07`), push notifications and offline write sync (`TF-FEAT-I19`, POST) are not complete. Evidence: Playwright route/layout/theme/chart/assistant checks (no console errors, unnamed controls or horizontal overflow). |
+| **J01–J22** Agriculture and field operations | **Partially implemented** | Crop cycles, harvest records, resource logs, equipment inventory, tasks/evidence updates, work orders, zone thresholds/profiles, advisory irrigation and energy guidance, reports/exports, advisory-only assistant with refusal rules. | Validated real-world agronomic models (current models synthetic), PHI register (`TF-FEAT-M46`, `TF-DEC-41`), tariff/bill/M&V (`TF-FEAT-M44`, `TF-DEC-39`), structured action/outcome loop (`TF-FEAT-M29`), agronomist escalation (`TF-FEAT-M36`) and formal evaluation of advice quality are not implemented. Advisory-only/no actuation is verified by code review and unit guardrail tests. |
+| **K01–K23** Platform administration and operations | **Partially implemented** | Customer directory/lifecycle/plan/status/closure, platform staff list, device inventory, fleet health, dead-letter list/replay, service grants, support tickets, work orders, platform audit view, `/health`, `/ready`, `/metrics`, platform UI pages. | Automated backup/DR/restore, status page, feature-flag kill switch, scheduled maintenance, fleet alert integrations and automated billing operations are not implemented; tenant-granular restore/reconciliation (`TF-FEAT-M42`) remains blocked. Evidence: platform tests, UI route walk, load health checks. |
+| **L01–L24** Additional commercial/enterprise capabilities | **Partially implemented** | Plan entitlement enforcement, export jobs with checksum/expiry/audit, service grants, assistant enablement/usage/feedback and model status foundations. | Billing ledger/invoicing/tax, public API keys/webhooks, SSO/SCIM, custom roles, saved/scheduled reports, bulk import, offline sync, tariff/M&V, BYOK and PHI register are not implemented. They are blocked by `TF-DEC-02`, `TF-DEC-06`, `TF-DEC-16`, `TF-DEC-17`, `TF-DEC-20`, `TF-DEC-26`, `TF-DEC-39`–`TF-DEC-41`. |
+| **TF-FEAT-M01…M39** Part III production/coverage gaps | **Partially implemented** | Selected foundations delivered: `TF-FEAT-M14` device identity attached to readings/results; `TF-FEAT-M26` single-use provisioning/invitation/reset tokens (not a general API idempotency middleware); `TF-FEAT-M28` trust flags/score/engine/device provenance and assistant context details; `TF-FEAT-M34` per-organisation assistant enablement + entitlement; `TF-FEAT-M35` scoped context minimisation and server-only key; `TF-FEAT-M37` initial refusal/prompt-injection unit coverage (not an evaluation release gate); `TF-FEAT-M38` missing-data refusal, timestamps and deterministic fallback; `TF-FEAT-M39` export checksum/expiry/audit. | The remaining Part III gaps (lead/quote/order/handover CRM, SLA/complaint/CSAT, dispatch/warranty/RMA, theft/reset/commissioning/diagnostics/disposal, secure boot/debug lockdown, signed OTA/compatibility, power health, assisted recovery, consent centre, technician competency, cache purge attestation, tenant-aware search index, idempotency middleware, timezone service, outcome loop, grace/dunning, field-evidence privacy, rogue-device detection, safety campaign, expert escalation, full assistant evaluation) are not implemented or only exist as the foundations above. They require open decisions, hardware, external services or field evidence. |
+| **TF-FEAT-M40…M46** New Part V features | **Blocked / not implemented** | Only general foundations listed above (device registry, export checksum/expiry, assistant controls) exist; none of the seven new features is claimed as delivered. | No hardware certification/BOM/label dossier (`M40`), effective-access explainer/permission preview (`M41`), tenant-granular restore/reconciliation (`M42`), legacy migration importer/cutover reconciliation (`M43`), tariff/bill reconciliation/M&V (`M44`), BYOK/KMS lifecycle (`M45`) or PHI compliance register (`M46`). Blocked by `TF-DEC-35`–`TF-DEC-41`, hardware/legal/KMS/field evidence. |
+| **N1–N8 supporting modules** (`TF-FN-N1-*`…`TF-FN-N8-*`) | **Partially implemented** | Service-desk/work-order foundations; assistant governance/quota/context/guardrails; device registry/provisioning/credential lifecycle; health/ready/metrics/rate limits/DLQ replay; export checksums/expiry/audit; isolation/regression tests and append-only audit. | Commercial lifecycle (N1), privacy operations (N3), transactional outbox/scheduler/idempotency/tenant-safe cache/search invalidation, object storage/async export workers, CI-enforced route isolation matrix and canary/kill-switch release automation are not implemented. |
+
+**Test-to-requirement mapping:** `tests/unit_test.py` covers `TF-TC-UNIT-*` validation/assistant/trust helpers; `tests/platform_test.py` covers `TF-TC-AUTH-*`, `TF-TC-API-*`, `TF-TC-ISO-*`, `TF-TC-E2E-*` and RBAC/audit checks; `tests/iot_test.py` covers `TF-TC-IOT-*` broker/provisioning/ACL/DLQ checks and isolation probes; `tests/smoke_test.py` covers legacy-compatible end-to-end trust/alerts/schema checks; `tests/load_test.js` + `tests/load_test.py` cover measured `TF-TC-PERF-*` evidence; `mobile/test/core/api_test.dart` covers mobile session/rotation unit behaviour. These are engineering evidence, not formal signed `TF-EV-*` records for every §54 row.
+
+# 60. Defects found and root-cause fixes during implementation
+
+| Defect observed | Root cause | Fix and regression coverage |
+|---|---|---|
+| MQTT callbacks/subscriptions failed under Paho 2.x | `paho-mqtt` 2.x exposes `ReasonCode` objects and changed callback signatures; code expected v1 return codes | Updated connect/subscribe/disconnect handling in backend MQTT/broker helpers and simulator; verified by IoT 18/18, smoke and live simulator test. |
+| Refreshing a token lost the selected workspace | Session records did not persist the login organisation (`org_id`) across rotation | Migration `003_session_org.sql`, session/refresh rotation carries `active_org_id`; platform auth tests verify refresh preserves workspace. |
+| Broker provisioning was not idempotent and locked out legitimate clients | Dynamic Security `addClientRole`/`createClient` commands fail for existing entries; device client-ID pinning and default/legacy account differences | Startup reconciles role/ACLs/backend client idempotently; provisioning/rotation upserts per-device client/role and removes stale credentials; shared ingestion account intentionally has empty client-ID restriction; verified by IoT provisioning/rotation/revocation tests. |
+| Device credentials could subscribe or publish to other devices | Topic ACLs lacked explicit deny/publish-only structure and rotation left old access | Dynamic Security roles grant write to own `tf/v1/devices/<uid>/*` topics only and deny subscriptions; rotation deletes/replaces old client; verified by MQTT probe isolation tests. |
+| ORM `INSERT … RETURNING` on tenant-less rows failed RLS | Initial `SELECT` policies hid `org_id IS NULL` rows from the same statement | `002_rls_returning_policies.sql` adds tenant-less/platform-compatible select policies for audit, dead letters and outbox; clean-DB and platform tests pass. |
+| Dead-letter replay would be blocked by RLS and could replay unsafe rows | No platform-only `UPDATE` policy existed; unknown-device/tenant-less rows cannot be safely reattached | `004_dead_letter_replay_policy.sql` allows platform-only updates; replay endpoint rejects tenant-less/replayed/non-object entries, re-validates through the normal pipeline, audits outcome and returns 409/422 on refusal; IoT tests cover replay and denial. |
+| Assistant quota/usage handling crashed when usage rows lacked counts | Arithmetic assumed non-null aggregate/usage values | Coalesced nulls/defaults in assistant usage/quotas; unit and platform tests cover quota/usage paths. |
+| Assistant edge cases produced empty/partial or misleading replies | Provider timeout, empty output, rate limit, missing key and partial stream handling were not normalised into deterministic fallback behaviour | Added explicit fallback reasons, partial-stream notice, empty-output fallback, bounded timeout/retries and provider-status details; unit tests and assistant UI E2E verify deterministic fallback text, timestamp and advisory notice. |
+| Assistant could be prompted toward unsafe dosing or actuation | Initial refusal patterns did not cover pesticide/fertiliser dosing language robustly | Expanded deterministic refusal/guardrail patterns and tests for actuation, dosing, prompt injection and advisory boundaries; no actuation path exists. |
+| Device timestamps were not consistently distinguished from server time | Mixed seconds/milliseconds and unvalidated device clocks could mislabel event time | Accept Unix seconds/milliseconds, use server receive time as authoritative, flag future/skew (`CLOCK_SKEW`) instead of trusting device time; unit validation and IoT tests cover. |
+| Platform UI had missing data endpoints | `/platform/staff` and customer-farm listing used by the workspace were not exposed | Added BFF-style platform endpoints with permission checks; platform routes verified by UI walk and platform tests. |
+| Weather fetch caused console noise on farms without coordinates | Frontend requested weather for farms lacking latitude/longitude, producing expected 400 HTTP responses | Guarded fetch with coordinate check; backend returns a clear note/cached snapshot fallback; Playwright runs show zero console/page errors. |
+| Frontend layout/accessibility issues on small screens | Zone chips, mobile stat grid, assistant header/message details, toast placement and small feedback/suggestion targets broke at 360–400 px or missed touch size guidance | CSS fixes for wrapping/stacking, 2-column mobile stats, top-right toast stack, 44 px coarse-pointer targets and unique platform dock labels; verified at desktop/mobile/tablet with zero horizontal overflow and zero unnamed controls. |
+| Smoke test fault injection poisoned later trust results | Synthetic faults written into seeded demo zones stayed in the AI anomaly model's resampled 5-minute history, causing later runs to see Amber/ANOMALY instead of Green | `tests/smoke_test.py` now creates an isolated disposable `QA Smoke Probe <suffix>` zone for MQTT fault checks and removes it (plus stale probes) in `finally` using owner cleanup with `session_replication_role=replica`; smoke passes 28/28 twice consecutively with zero residue. |
+| Load test failed on dead-letter assertion and left QA dead letters | Provisioned simulator published every 0.5 s = 120/min, exactly at the per-device 120/min ingestion limit, so bursts were legitimately rate-limited to the DLQ; cleanup skipped QA dead letters with `org_id NULL`/UID only in the topic and resolved QA devices after org-scoped deletion | Simulator interval in `tests/load_test.py` changed to 1.0 s (60/min, safely below the limit); `tests/db_probe.py` resolves QA devices before org cleanup, deletes QA dead letters by org/device/topic pattern, and removes orphan `QA-ESP-*` inventory test residue; load test now passes with DLQ 0→0 and zero QA residue. |
+| Mobile session expiry logged users out instead of refreshing | Refresh token was not securely persisted/rotated and a 401 did not trigger a single refresh retry | Mobile API client stores refresh tokens, rotates on refresh, retries once after 401, supports MFA codes and uses `membership_role`; `flutter analyze` clean, mobile unit tests 12/12. |
+| Firmware used the legacy shared-topic protocol | Firmware had no per-device identity, sequence handling, bounded offline buffer or TLS CA enforcement | Rewrote Espressif source for `tf/v1` per-device credentials, NVS monotonic sequence, bounded ring buffer/LWT and CA-required optional TLS without actuation code; documented as uncompiled/unflashed. |
+
+# 61. Executed verification evidence
+
+All tests below ran on 24 December 2026 against the local Docker Compose stack (PostgreSQL 16, Mosquitto 2 + Dynamic Security, backend, ai_service, web) using disposable QA fixtures that were cleaned afterwards. No live Gemini request was executed; see §62.
+
+## 61.1 Automated suites (final rerun)
+
+| Command | Scope | Result |
+|---|---|---|
+| `docker compose exec -T backend python - < tests/unit_test.py` | Measurement/device payload validation, clock skew/ms timestamps, assistant guardrails/refusals, provider error/empty/timeout handling, usage arithmetic, trust helpers | **23 tests ran, OK** |
+| `python3 tests/platform_test.py` | Login/refresh/session org, MFA, password reset (DB-injected hashed token), lockout, invitations, RBAC/farm scope, direct RLS probes, farms/zones, alerts, tasks, work orders, chat, reports/exports, notifications, org lifecycle/closure, assistant fallback/stream/quota/isolation, audit | **38/38 steps passed**; `synthetic QA data cleaned up` |
+| `python3 tests/iot_test.py` | Provisioning/claim, per-device credentials, topic/client-id isolation, MQTT spoof/malformed/unknown rejection, validation/rate limits, rotation/revocation, DLQ and replay, cross-tenant isolation | **18/18 steps passed**; `synthetic QA data cleaned up` |
+| `python3 tests/smoke_test.py` (run twice consecutively) | Legacy API compatibility, HTTP + MQTT telemetry, Green→Amber/Red trust transitions, paused advice, alerts, schema and RLS checks on isolated QA smoke probe zone | **28/28 checks passed on both runs** |
+| `K6_BIN=<path>/k6 python3 tests/load_test.py` | k6 read-path load + concurrent provisioned simulator MQTT ingestion against a disposable QA tenant | **Passed**; measured results in §61.2 |
+| `flutter analyze` / `flutter test` (in `mobile/`) | Dart analysis and mobile unit/widget tests (session rotation, models, UI) | **No issues; 12/12 tests passed** |
+
+Post-suite database check: `qa` organisations/users/zones/devices = 0, dead letters total = 0, seeded organisations are `platform,demo-farm`, devices total = 2 (the two legacy bridge demo devices). Migrations recorded: `001_platform.sql`, `002_rls_returning_policies.sql`, `003_session_org.sql`, `004_dead_letter_replay_policy.sql`.
+
+## 61.2 Measured load test (PERF-01 engineering evidence)
+
+Profile: `tests/load_test.js` ramping VUs 1→20 over 10 s, steady 20 VUs for 40 s, ramp down 10 s, seven GET endpoints per iteration with 0.2 s pacing, while a provisioned simulator publishes MQTT telemetry every 1.0 s to the same disposable tenant. The thresholds in `tests/load_test.js` are **local smoke guardrails only**; approved launch/workload budgets await owner decision `TF-DEC-33`, and all data was synthetic per `TF-DEC-34`.
+
+| Metric | Measured value |
+|---|---|
+| Iterations / HTTP requests | 788 / 5,516 |
+| HTTP request rate | 91.7 req/s |
+| Failed requests / checks | 0.00% failed; 100% checks passed |
+| HTTP request duration | avg 154.77 ms, median 173.88 ms, p90 252.12 ms, p95 278.62 ms, p99 329.91 ms, max 540.50 ms |
+| Endpoint p95 | farms 259.73 ms, status 315.21 ms, readings 284.37 ms |
+| Concurrent MQTT telemetry | 65 readings ingested while device stayed online |
+| Dead letters | 0 before → 0 after (no telemetry errors during load) |
+| QA cleanup | Disposable tenant/device/simulator removed |
+
+## 61.3 Clean-database migration verification
+
+An ephemeral empty PostgreSQL 16 instance and backend image were tested separately from the live volumes: migrations `001`–`004` applied from scratch; a second migration run was idempotent (`Applied: []`); schema had 48 public tables, 44 RLS+FORCE tables and 50 policies; `tf_app` had `rolsuper=false`, `rolbypassrls=false`; an empty-context `tf_app` query returned 0 organisations/farms/users; seeded organisations `platform` and `demo-farm` existed; `/health` returned 200; admin bootstrap login worked; `/me` memberships contained `platform` and `demo-farm` with active org `demo-farm`; the new customer `/farms` returned empty. Temporary test containers/volumes were removed by cleanup trap.
+
+## 61.4 UI/browser and integration spot checks
+
+- Playwright walkthroughs (temporary tooling outside the repository) checked landing (desktop/mobile), login, all customer admin routes, platform routes, command palette, notifications, mobile bottom dock/drawer, tablet 820 px and mobile 390 px: **zero console/page errors, zero unnamed controls, zero horizontal overflow**.
+- Theme sync verified across Settings and topbar (light, dark, high contrast; `tf.theme`/`tf.contrast`), chart hover and keyboard tooltip verified on Field.
+- Assistant-enabled disposable tenant E2E verified: provider-not-configured warning, scoped thread creation, streamed deterministic fallback reply with data timestamp and advisory-only notice, provider/mode/token details, Helpful feedback + toast, reload persistence and mobile layout, with no console errors.
+- New-device simulator live test verified: platform inventory device + provisioning token + claim, per-device simulator published to `tf/v1/devices/<UID>/telemetry`, 14 messages accepted, zone status Green trust score 100 with `advisory_only: true`, device active/online firmware `sim-2.0.0`; QA data cleaned up.
+- All browser walkthrough/setup scripts were temporary verification tools outside Git; screenshots used during verification were temporary and not committed.
+
+## 61.5 Not executed in this environment
+
+- **Live Gemini Developer API generation** (no valid `GEMINI_API_KEY` supplied; see §62). All fallback, guardrail, quota, streaming and isolation behaviour was tested; real key/model verification remains open.
+- **Firmware compile/flash and HIL bench** (`firmware/esp32/` source reviewed only; no PlatformIO/ESP32 toolchain or physical hardware).
+- **Mobile device/emulator integration tests** (no emulator/device; integration test requires disposable `E2E_EMAIL`/`E2E_PASSWORD`).
+- **Independent penetration test, SAST/DAST/dependency/IaC scans, backup restore drill, UAT, field pilot** (external testers, decisions and infrastructure).
+- **Real-device TLS/pilot test** (local Mosquitto listener is plaintext for development; production TLS config is documented but not provisioned here).
+
+# 62. Open owner decisions, blockers and production-readiness assessment
+
+## 62.1 Owner decisions
+
+All decisions `TF-DEC-01`–`TF-DEC-41` (legacy `D1`–`D41` including `TF-DEC-35`–`TF-DEC-41` for `TF-FEAT-M40`–`TF-FEAT-M46`) remain **open**. No pricing, entitlement commercial terms, retention period, legal basis, subprocessor/residency policy, risk appetite, release-budget, test-data policy, hardware certification, BYOK/KMS scope or PHI scope was chosen by engineering. Where needed, the implementation uses reversible technical defaults (e.g. plans carry configurable entitlement JSON; assistant is disabled by default; legacy MQTT bridge is switchable via `MQTT_ALLOW_LEGACY`; retention is not automated).
+
+## 62.2 Blocking dependencies and honest gaps
+
+| Area | Blocking dependency |
+|---|---|
+| Live Gemini generation | Owner must securely provide a newly generated valid `GEMINI_API_KEY` (server-side only) and confirm model/retention/data-use policy (`TF-DEC-03`, `TF-DEC-04`, `TF-DEC-24`, `TF-DEC-29`). Until then the assistant runs deterministic fallback and UI shows "AI provider not configured". |
+| Firmware/HIL and hardware claims | Physical ESP32 bench, PlatformIO toolchain, calibrated sensors/power hardware, firmware signing/secure boot capabilities and regulatory scope; `TF-DEC-10`, `TF-FEAT-M17`–`M20`, `TF-FEAT-M40`, `TF-GATE-FIELD`. |
+| Production transport and secrets | Provision MQTT TLS listener/certificates, HTTPS termination, strong production secrets, `ENVIRONMENT=production`, `ENABLE_DOCS=false`, `MQTT_ALLOW_LEGACY=false`, least-exposed ports/network; re-test in target deployment. |
+| Backups, DR, tenant restore | Approved RPO/RTO and tenant-restore promise (`TF-DEC-21`, `TF-DEC-37`), encrypted off-site backups, restore drills (`TF-FEAT-M42`, `TF-EV-RESTORE-*`). |
+| Privacy/compliance | Retention, deletion, legal hold, subprocessors/residency, DPA, DSR and breach process (`TF-DEC-08`, `TF-DEC-23`, `TF-DEC-24`, `TF-DEC-30`); independent legal review. |
+| Commercial/enterprise | Billing/payment provider, tax, dunning, contracts, API keys/webhooks, SSO/SCIM, custom roles, BYOK, PHI register (`TF-DEC-02`, `TF-DEC-06`, `TF-DEC-16`, `TF-DEC-17`, `TF-DEC-20`, `TF-DEC-26`, `TF-DEC-40`, `TF-DEC-41`). |
+| External communications | Email/SMS/push providers, outbox workers, SLA calendar, delivery monitoring (`TF-FEAT-M06`/`M07`/`M27`); password-reset email delivery is unavailable without one. |
+| External weather | Open-Meteo call is optional and provider-dependent; cached snapshot/503 fallback is implemented, contractual SLA not established. |
+| Security assurance | Independent penetration test and remediation (`TF-DEC-22`, `TF-GATE-SW`), dependency/image/secret/SAST/DAST scans in CI, access review, logging/SIEM, production monitoring. |
+| Performance/scale | Approved workload model and budgets (`TF-DEC-33`), soak/endurance/peak tests on production-like infrastructure; current load evidence is a synthetic local guardrail run only. |
+| Accessibility/browser matrix | Approved minimum browser/device/assistive-technology matrix (`TF-DEC-32`) and formal WCAG 2.2 AA audit; current UI checks are automated/visual spot checks only. |
+
+## 62.3 Production-readiness verdict
+
+**Development/pilot-foundation status: working and verified locally. Production launch status: not ready.** The delivered code is a coherent multi-tenant foundation with server-side isolation, hardened broker provisioning, validated telemetry, advisory assistant with fallback, unified UI and passing engineering suites. It does **not** satisfy the formal production gates (`TF-GATE-SW`, `TF-GATE-FIELD`, `TF-GATE-LAUNCH`, `TF-GATE-R2`, `TF-GATE-CONTRACT` as applicable): hardware/HIL, independent security testing, backup/restore drills, live Gemini verification, external messaging/billing integrations, owner decisions and production operational hardening remain outstanding. No gate is claimed as passed by this addendum.
+
+# 63. Local run instructions and delivery record
+
+## 63.1 Run locally
+
+```bash
+cp .env.example .env    # replace placeholders; optionally set GEMINI_API_KEY server-side
+docker compose up -d --build
+docker compose ps
+curl -s http://localhost:8000/health
+curl -s http://localhost:8000/ready
+```
+
+- Web workspace: <http://localhost:3000> (login with `ADMIN_EMAIL`/`ADMIN_PASSWORD`; seeded admin belongs to `platform` and `demo-farm`).
+- API docs (development): <http://localhost:8000/docs>.
+- Optional legacy demo simulators: `docker compose --profile demo up -d simulator simulator_b`.
+- Provisioned device simulator: register device → create provisioning token → claim → run `docker compose --profile demo run --rm simulator --host mqtt --uid <UID> --username <device_user> --password <device_password>`.
+- Tests: `python3 tests/smoke_test.py`, `python3 tests/platform_test.py`, `python3 tests/iot_test.py`, `K6_BIN=/path/to/k6 python3 tests/load_test.py`, and `docker compose exec -T backend python - < tests/unit_test.py`.
+- Mobile: see `mobile/README.md` (`flutter pub get`, `flutter run --dart-define=API_URL=http://localhost:8000`, `flutter analyze`, `flutter test`).
+- Firmware: see `firmware/esp32/README.md` (PlatformIO build/flash; not verified here).
+
+## 63.2 Delivery record
+
+| Commit | Scope |
+|---|---|
+| `fdbb14d` | Baseline specification/audit, legacy UI and smoke test (pushed before implementation) |
+| `e9534c8` | Multi-tenant backend, migrations/RLS, broker dynamic security, validated telemetry, assistant, simulator and unit/platform/IoT/smoke/load tests |
+| `0855ec1` | Unified role-aware web workspace redesign, charts/3D twin, themes, accessibility/responsive fixes and nginx proxy configuration |
+| `6630dea` | Mobile refresh-token rotation/retry, MFA/recovery code input, role labels, mobile tests and documentation |
+| `a433354` | ESP32 firmware source for `tf/v1` provisioning, NVS sequence/buffering, optional CA-validated TLS and no-actuation boundary |
+| Documentation commit | `README.md`, `.env.example` and this Part VI addendum |
+
+Repository remote: `https://github.com/Ridma-kithara/TrustFarm_INNOVA.git`, branch `main`. The implementation commits and this addendum are pushed to `origin/main` without rewriting existing history; final push verification is recorded in the delivery report accompanying this work.
+
+*End of Part VI — End of document.*
