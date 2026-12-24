@@ -105,15 +105,25 @@ def run():
     r1 = expect(call("POST", "/auth/refresh", {"refresh_token": rot["refresh_token"]}), 200, "refresh 1")
     assert r1["refresh_token"] != rot["refresh_token"]
     assert r1["active_org_id"] == tenant_a["id"]
-    expect(call("POST", "/auth/refresh", {"refresh_token": rot["refresh_token"]}), 401, "old refresh rejected")
     expect(call("GET", "/me", token=rot["token"]), 401, "rotated session access token revoked")
     expect(call("GET", "/me", token=r1["token"]), 200, "new access token valid")
-    # logout revokes access + refresh
-    expect(call("POST", "/auth/logout", {"refresh_token": r1["refresh_token"], "all_sessions": False},
-                token=r1["token"]), 200, "logout")
-    expect(call("GET", "/me", token=r1["token"]), 401, "logout revokes access token")
-    expect(call("POST", "/auth/refresh", {"refresh_token": r1["refresh_token"]}), 401, "logout revokes refresh token")
-    ok("refresh rotation + single-use refresh + logout revocation")
+    # Reusing a rotated token is treated as theft: the entire token family is revoked.
+    expect(call("POST", "/auth/refresh", {"refresh_token": rot["refresh_token"]}), 401,
+           "old refresh reuse rejected")
+    expect(call("GET", "/me", token=r1["token"]), 401, "refresh reuse revokes family access token")
+    expect(call("POST", "/auth/refresh", {"refresh_token": r1["refresh_token"]}), 401,
+           "refresh reuse revokes family refresh token")
+    # logout revokes access + refresh on a fresh session
+    lsess = expect(login(tenant_a["email"], password), 200, "login for logout test")
+    expect(call("POST", "/auth/logout", {"refresh_token": lsess["refresh_token"], "all_sessions": False},
+                token=lsess["token"]), 200, "logout")
+    expect(call("GET", "/me", token=lsess["token"]), 401, "logout revokes access token")
+    expect(call("POST", "/auth/refresh", {"refresh_token": lsess["refresh_token"]}), 401,
+           "logout revokes refresh token")
+    # Re-establish the tenant owner session (the reuse check revoked the earlier family).
+    fresh_a = expect(login(tenant_a["email"], password), 200, "tenant A owner re-login")
+    a_tok = tenant_a["token"] = fresh_a["token"]
+    ok("refresh rotation + reuse family revocation + logout revocation")
 
     # Lockout on a throwaway member
     lock_email = f"qa_e2e_{suffix}_lock@trustfarm-qa.com"
@@ -134,14 +144,16 @@ def run():
     reset_sess = expect(login(reset_email, password), 200, "reset user login")
     raw_reset = "qa-reset-" + suffix + "-token"
     reset_hash = hashlib.sha256(raw_reset.encode()).hexdigest()
-    owner_exec(
-        f"INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) "
-        f"VALUES ({reset_sess['user']['id']}, '{reset_hash}', now() + interval '15 minutes')")
     expect(call("POST", "/auth/password-reset/request", {"email": reset_email}, None), 200,
            "reset request is non-enumerating")
     unknown = expect(call("POST", "/auth/password-reset/request", {"email": "nobody@trustfarm-qa.com"}, None), 200,
                      "reset request unknown email same response")
     assert unknown["ok"] is True
+    # Issuing a new request invalidates older outstanding tokens; seed a fresh one the way a
+    # delivery provider would have captured it.
+    owner_exec(
+        f"INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) "
+        f"VALUES ({reset_sess['user']['id']}, '{reset_hash}', now() + interval '15 minutes')")
     expect(call("POST", "/auth/password-reset/confirm", {
         "token": raw_reset, "new_password": "short"}, None), 400, "reset weak password rejected")
     expect(call("POST", "/auth/password-reset/confirm", {
@@ -167,7 +179,8 @@ def run():
     verified = expect(call("POST", "/auth/mfa/verify", {"code": totp(enroll["secret"])}, token=mfa_tok), 200,
                       "mfa verify")
     recovery = verified["recovery_codes"]
-    assert len(recovery) == 8
+    assert len(recovery) == 8 and all(len(c) >= 20 for c in recovery)
+    expect(call("GET", "/me", token=mfa_tok), 401, "mfa verify revokes prior sessions")
     expect(login(mfa_email, password), 401, "login without mfa code rejected")
     expect(login(mfa_email, password, mfa_code="000000"), 401, "login with wrong mfa rejected")
     mfa_ok = expect(login(mfa_email, password, mfa_code=totp(enroll["secret"])), 200, "login with totp")
@@ -180,11 +193,14 @@ def run():
                 token=rec_login["token"]), 400, "mfa disable requires valid code")
     expect(call("POST", "/auth/mfa/disable", {"password": password, "code": totp(enroll["secret"])},
                 token=rec_login["token"]), 200, "mfa disable")
+    expect(call("GET", "/me", token=remfa_tok), 401, "mfa disable revokes existing sessions")
+    expect(call("GET", "/me", token=rec_login["token"]), 401, "mfa disable revokes caller session")
     expect(login(mfa_email, password), 200, "login without mfa after disable")
-    # MFA recovery path removes used code from stored hashes: response must not contain hashes
-    me_view = expect(call("GET", "/me", token=remfa_tok), 200, "me with mfa")
+    fresh_mfa = expect(login(mfa_email, password), 200, "fresh login after disable")
+    # Response must never contain secret material or recovery code hashes.
+    me_view = expect(call("GET", "/me", token=fresh_mfa["token"]), 200, "me after fresh login")
     assert "mfa_secret" not in me_view and "mfa_recovery_hashes" not in me_view
-    ok("MFA enrollment, TOTP, single-use recovery codes, disable")
+    ok("MFA enrollment, TOTP, single-use recovery codes, session revocation, disable")
 
     # Profile update
     reset_new = expect(login(reset_email, "Another-Strong-Pass-2026!"), 200, "reset user relogin")

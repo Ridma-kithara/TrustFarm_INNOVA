@@ -1,0 +1,29 @@
+TrustFarm INNOVA — ESP32 firmware compile verification (evidence only; NOT hardware-tested)
+=========================================================================================
+Date (UTC): 2026-12-24
+Working directory: firmware/esp32
+Toolchain: PlatformIO Core 6.2.0 (venv at /tmp/tf-pio-venv), environment esp32dev
+Command: /tmp/tf-pio-venv/bin/pio run
+
+Result: SUCCESS
+- Full clean compile earlier in this session: [SUCCESS] Took 685.78 seconds
+- Incremental re-verification immediately before this record: [SUCCESS] Took 2.15 seconds
+- Platform packages reported: framework-arduinoespressif32 @ 4.40000.0 (4.0.0),
+  toolchain-xtensa-esp32-elf @ 15.2.0+20251204, esptool @ 5.4.0
+- Libraries resolved: PubSubClient 2.8.0, ArduinoJson 7.4.3, DHT sensor library 1.4.7,
+  Adafruit Unified Sensor 1.2.0, Adafruit INA219 1.2.3, Preferences 4.0.0,
+  WiFi 4.0.0, NetworkClientSecure 4.0.0
+- Memory usage (PlatformIO): RAM 16.0% (52564 / 327680 bytes);
+  Flash 77.8% (1020219 / 1310720 bytes)
+- Build output: .pio/build/esp32dev/firmware.bin (1032320 bytes)
+  SHA-256 5e048e9a7c6a6a764780c35bb1ed71257bc1f80a708674680eade5ac8393c3d4
+- `.pio/` is git-ignored and was not committed.
+
+Scope and limitations
+---------------------
+This evidence proves the ESP32 source compiles for the esp32dev target with the pinned
+platformio.ini dependencies. No board was attached, nothing was flashed, and no hardware-
+in-the-loop (HIL), sensor calibration, field connectivity, power/battery or soak test was
+executed. MQTT payload schema was verified against backend tests on the host (iot_test.py),
+not over the air from an ESP32. TLS on the broker is not configured by default in Compose;
+see mosquitto/conf.d/README.md and firmware/esp32/README.md before any field pilot.

@@ -184,7 +184,7 @@ def run():
     acl_sub = mqtt_probe({
         "action": "acl", "listener_user": mqtt_main["username"], "listener_password": mqtt_main["password"],
         "listener_client_id": mqtt_main["client_id"], "subscribe_topic": mqtt_main["telemetry_topic"],
-        "publisher_user": "@backend", "publisher_client_id": "tf-acl-backend",
+        "publisher_user": "@operator", "publisher_client_id": "tf-acl-operator",
         "publish_topic": f"tf/v1/devices/{serials['main']}/status", "payload": {"event": "acl-probe"},
     })
     assert acl_sub["listener_connected"] is True, acl_sub
@@ -282,13 +282,13 @@ def run():
                     "password": mqtt_main["password"], "client_id": mqtt_main["client_id"],
                     "topic": topic_main, "payload": payload})
         find_dl(platform_token, predicate=lambda r, e=expected_error: serials["main"] in (r.get("device_uid") or "") and e in r["error"])
-    # Malformed JSON via shared broker identity
-    mqtt_probe({"action": "publish", "username": "@backend", "client_id": "tf-qa-raw",
+    # Malformed JSON via ephemeral broker operator injector (scoped to the test topic, revoked after publish)
+    mqtt_probe({"action": "publish", "username": "@operator", "client_id": "tf-qa-raw",
                 "topic": topic_main, "payload": "{not-json"})
     find_dl(platform_token, predicate=lambda r: r["error"] == "Invalid JSON")
-    # Unknown device via shared broker identity
+    # Unknown device via ephemeral broker operator injector
     unknown_uid = f"QA-E2E-UNKNOWN-{suffix}"
-    mqtt_probe({"action": "publish", "username": "@backend", "client_id": "tf-qa-unknown",
+    mqtt_probe({"action": "publish", "username": "@operator", "client_id": "tf-qa-unknown",
                 "topic": f"tf/v1/devices/{unknown_uid}/telemetry",
                 "payload": {"schema_version": 1, "sequence": 1, "ts_device": int(time.time()),
                             "measurements": {"soil1": 20, "soil2": 21}}})
@@ -411,7 +411,7 @@ def run():
     assert blocked_conn["connected"] is False, blocked_conn
     stolen_payload = dict(replay_payload, sequence=2, ts_device=int(time.time()),
                           measurements=dict(replay_payload["measurements"], soil1=55.5))
-    mqtt_probe({"action": "publish", "username": "@backend", "client_id": "tf-qa-stolen",
+    mqtt_probe({"action": "publish", "username": "@operator", "client_id": "tf-qa-stolen",
                 "topic": topic_replay, "payload": stolen_payload})
     dl_stolen = find_dl(platform_token, predicate=lambda r: r["device_uid"] == serials["replay"]
                         and "not active (stolen)" in r["error"])

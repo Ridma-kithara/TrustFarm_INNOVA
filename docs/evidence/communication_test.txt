@@ -1,0 +1,9 @@
+  PASS 001 chat contacts minimised to active organisation members
+  PASS 002 messages: idempotency, replies, edits, receipts, reactions, star, pin, search, forward, state
+  PASS 003 media: magic-byte validation, voice notes, authenticated download, access isolation, deletion
+  PASS 004 calls: start/incoming/accept/decline/end lifecycle, ICE config, history
+  PASS 005 websocket: auth rejection, presence, typing, live delivery, call signalling relay
+  PASS 006 cross-tenant isolation + forced RLS on new communication tables
+
+ALL 6 COMMUNICATION CHECKS PASSED
+synthetic QA data cleaned up

@@ -322,6 +322,8 @@ class ProductionSecretValidationTests(unittest.TestCase):
             mqtt_admin_password="strong-mqtt-dynsec-password",
             database_url="postgresql+psycopg2://tf_app:strong@db:5432/trustfarm",
             cors_origins="https://app.trustfarm.example",
+            enable_docs=False,
+            mqtt_allow_legacy=False,
         )
         values.update(overrides)
         return Settings(**values)
@@ -339,6 +341,8 @@ class ProductionSecretValidationTests(unittest.TestCase):
             {"mqtt_admin_password": "trustfarm-dev-dynsec-admin-change-me"},
             {"database_url": "postgresql+psycopg2://trustfarm:trustfarm@db:5432/trustfarm"},
             {"cors_origins": "*"},
+            {"enable_docs": True},
+            {"mqtt_allow_legacy": True},
         ]
         for override in cases:
             with self.subTest(field=list(override)[0]):

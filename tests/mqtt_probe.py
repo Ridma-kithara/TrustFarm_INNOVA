@@ -7,6 +7,7 @@ import json
 import sys
 import threading
 import time
+import uuid
 
 import paho.mqtt.client as mqtt
 
@@ -19,7 +20,43 @@ def _creds(user, password):
     if user == "@backend":
         from app.config import settings
         return settings.mqtt_user, settings.mqtt_password
+    if user == "@admin":
+        from app.config import settings
+        return settings.mqtt_admin_user, settings.mqtt_admin_password
     return user, password
+
+
+def _operator_publisher(topic, client_id=None):
+    """Create an ephemeral broker-level publisher scoped to exactly one topic.
+
+    Uses the dynamic-security control API from inside the backend container, then
+    returns a revoke function so QA never leaves an injector identity behind.
+    """
+    from app import broker_admin
+    suffix = uuid.uuid4().hex[:12]
+    username = f"tf-qa-ops-{suffix}"
+    role = f"tf-qa-ops-{suffix}"
+    password = f"TfQa-{suffix}-{uuid.uuid4().hex}"
+    cid = client_id or f"tf-qa-ops-{suffix}"
+    broker_admin.run_commands([
+        {"command": "createRole", "rolename": role},
+        {"command": "addRoleACL", "rolename": role, "acltype": "publishClientSend",
+         "topic": topic, "allow": True, "priority": 0},
+        {"command": "createClient", "username": username, "password": password, "clientid": cid},
+        {"command": "addClientRole", "username": username, "rolename": role, "priority": 0},
+        {"command": "enableClient", "username": username},
+    ])
+
+    def revoke():
+        try:
+            broker_admin.run_commands([
+                {"command": "deleteClient", "username": username},
+                {"command": "deleteRole", "rolename": role},
+            ], allow_errors=("does not exist", "not found", "unable to find"))
+        except Exception:
+            pass
+
+    return username, password, cid, revoke
 
 
 def _rc_ok(rc):
@@ -63,8 +100,13 @@ if action == "connect":
     print(json.dumps({"connected": ok, "rc": rc}))
 
 elif action == "publish":
-    u, p = _creds(cfg.get("username"), cfg.get("password"))
-    c, ok, rc = connect(None, u, p, cfg.get("client_id", ""))
+    revoke = None
+    if cfg.get("username") == "@operator":
+        u, p, cid, revoke = _operator_publisher(cfg["topic"], cfg.get("client_id") or None)
+    else:
+        u, p = _creds(cfg.get("username"), cfg.get("password"))
+        cid = cfg.get("client_id", "")
+    c, ok, rc = connect(None, u, p, cid)
     result = {"connected": ok, "rc": rc, "published": False}
     if ok:
         payload = cfg.get("payload")
@@ -84,6 +126,8 @@ elif action == "publish":
         c.disconnect()
     except Exception:
         pass
+    if revoke is not None:
+        revoke()
     print(json.dumps(result, default=str))
 
 elif action == "acl":
@@ -107,10 +151,15 @@ elif action == "acl":
         sub_state["done"].wait(4)
         time.sleep(0.2)
     pub_result = None
+    revoke = None
     if cfg.get("publisher_user") is not None:
-        pu, pp = _creds(cfg.get("publisher_user"), cfg.get("publisher_password"))
-        pclient, pok, prc = connect(None, pu, pp,
-                                    cfg.get("publisher_client_id", "tf-test-pub"))
+        if cfg.get("publisher_user") == "@operator":
+            pu, pp, pcid, revoke = _operator_publisher(
+                cfg["publish_topic"], cfg.get("publisher_client_id") or None)
+        else:
+            pu, pp = _creds(cfg.get("publisher_user"), cfg.get("publisher_password"))
+            pcid = cfg.get("publisher_client_id", "tf-test-pub")
+        pclient, pok, prc = connect(None, pu, pp, pcid)
         pub_result = {"connected": pok, "rc": prc, "published": False}
         if pok:
             payload = cfg.get("payload", {"hello": "world"})
@@ -127,6 +176,8 @@ elif action == "acl":
             pclient.disconnect()
         except Exception:
             pass
+        if revoke is not None:
+            revoke()
     time.sleep(1.2)
     if listener is not None:
         listener.loop_stop()

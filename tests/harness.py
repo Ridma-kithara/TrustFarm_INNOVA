@@ -96,9 +96,23 @@ def expect(resp: Resp, status, label: str):
     return resp.body
 
 
+def _owner_database_url() -> str:
+    """Build the owner URL for test probes only.
+
+    The runtime backend container intentionally no longer receives owner credentials;
+    the harness injects MIGRATION_DATABASE_URL into the exec'd probe process so the
+    compose runtime configuration stays least-privilege.
+    """
+    user = _env_value("POSTGRES_USER", "trustfarm")
+    password = _env_value("POSTGRES_PASSWORD", "trustfarm")
+    dbname = _env_value("POSTGRES_DB", "trustfarm")
+    return f"postgresql+psycopg2://{user}:{password}@db:5432/{dbname}"
+
+
 def _compose_exec_probe(script: str, arg: dict, timeout=120) -> dict:
-    cmd = ["docker", "compose", "exec", "-T", "-e", "PYTHONPATH=/app", "backend",
-           "python", "-", json.dumps(arg)]
+    cmd = ["docker", "compose", "exec", "-T", "-e", "PYTHONPATH=/app",
+           "-e", f"MIGRATION_DATABASE_URL={_owner_database_url()}",
+           "backend", "python", "-", json.dumps(arg)]
     with open(TESTS / script, "rb") as f:
         proc = subprocess.run(cmd, cwd=str(ROOT), stdin=f, capture_output=True, timeout=timeout)
     out = proc.stdout.decode(errors="replace").strip()

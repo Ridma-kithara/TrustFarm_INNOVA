@@ -1,0 +1,31 @@
+TrustFarm INNOVA — Flutter mobile analyze/test (fresh)
+Date (UTC): 2026-12-24
+Scope: static analysis + widget/unit tests with mocked HTTP/secure storage; no device/emulator run.
+============================================================
+--- flutter analyze ---
+Analyzing mobile...                                             
+No issues found! (ran in 4.0s)
+--- flutter test ---
+00:00 +0: loading /Users/ridma/University/Icbt HD/innova/TrastFarm_innova2026/mobile/test/features_widget_test.dart
+00:00 +0: /Users/ridma/University/Icbt HD/innova/TrastFarm_innova2026/mobile/test/core/models_test.dart: ZoneStatus parsing reads every nested section
+00:00 +1: /Users/ridma/University/Icbt HD/innova/TrastFarm_innova2026/mobile/test/features_widget_test.dart: mobile chat lists conversations, loads history and sends a message
+00:00 +2: /Users/ridma/University/Icbt HD/innova/TrastFarm_innova2026/mobile/test/features_widget_test.dart: mobile chat lists conversations, loads history and sends a message
+00:00 +3: /Users/ridma/University/Icbt HD/innova/TrastFarm_innova2026/mobile/test/features_widget_test.dart: mobile chat lists conversations, loads history and sends a message
+00:00 +4: /Users/ridma/University/Icbt HD/innova/TrastFarm_innova2026/mobile/test/features_widget_test.dart: mobile chat lists conversations, loads history and sends a message
+00:00 +5: /Users/ridma/University/Icbt HD/innova/TrastFarm_innova2026/mobile/test/features_widget_test.dart: mobile chat lists conversations, loads history and sends a message
+00:00 +6: /Users/ridma/University/Icbt HD/innova/TrastFarm_innova2026/mobile/test/features_widget_test.dart: mobile chat lists conversations, loads history and sends a message
+00:00 +7: /Users/ridma/University/Icbt HD/innova/TrastFarm_innova2026/mobile/test/features_widget_test.dart: mobile chat lists conversations, loads history and sends a message
+00:00 +8: /Users/ridma/University/Icbt HD/innova/TrastFarm_innova2026/mobile/test/features_widget_test.dart: mobile chat lists conversations, loads history and sends a message
+00:00 +9: /Users/ridma/University/Icbt HD/innova/TrastFarm_innova2026/mobile/test/features_widget_test.dart: mobile chat lists conversations, loads history and sends a message
+00:00 +10: /Users/ridma/University/Icbt HD/innova/TrastFarm_innova2026/mobile/test/features_widget_test.dart: mobile chat lists conversations, loads history and sends a message
+00:00 +11: /Users/ridma/University/Icbt HD/innova/TrastFarm_innova2026/mobile/test/features_widget_test.dart: mobile chat lists conversations, loads history and sends a message
+00:00 +12: /Users/ridma/University/Icbt HD/innova/TrastFarm_innova2026/mobile/test/features_widget_test.dart: mobile chat lists conversations, loads history and sends a message
+00:00 +13: /Users/ridma/University/Icbt HD/innova/TrastFarm_innova2026/mobile/test/features_widget_test.dart: mobile chat lists conversations, loads history and sends a message
+00:00 +14: /Users/ridma/University/Icbt HD/innova/TrastFarm_innova2026/mobile/test/features_widget_test.dart: mobile chat lists conversations, loads history and sends a message
+00:00 +15: /Users/ridma/University/Icbt HD/innova/TrastFarm_innova2026/mobile/test/features_widget_test.dart: mobile chat lists conversations, loads history and sends a message
+00:00 +16: /Users/ridma/University/Icbt HD/innova/TrastFarm_innova2026/mobile/test/features_widget_test.dart: mobile chat lists conversations, loads history and sends a message
+00:01 +17: /Users/ridma/University/Icbt HD/innova/TrastFarm_innova2026/mobile/test/widget_test.dart: app opens on the animated splash and reaches sign in
+00:02 +18: /Users/ridma/University/Icbt HD/innova/TrastFarm_innova2026/mobile/test/widget_test.dart: app opens on the animated splash and reaches sign in
+00:02 +19: /Users/ridma/University/Icbt HD/innova/TrastFarm_innova2026/mobile/test/features_widget_test.dart: profile switches Dark/Light/System theme and EN/Sinhala language
+00:02 +20: /Users/ridma/University/Icbt HD/innova/TrastFarm_innova2026/mobile/test/features_widget_test.dart: profile switches Dark/Light/System theme and EN/Sinhala language
+00:02 +21: All tests passed!

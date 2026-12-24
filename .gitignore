@@ -13,3 +13,5 @@ venv/
 /docs/*.mov
 /docs/*.mov
 releases/
+
+backups/

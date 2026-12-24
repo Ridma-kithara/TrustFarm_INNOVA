@@ -1,0 +1,56 @@
+TrustFarm INNOVA — clean-database migration verification (fresh disposable PostgreSQL 16)
+======================================================================================
+Date (UTC): 2026-12-24
+Images: postgres:16 (disposable container), trustfarm_innova2026-backend:latest (final local build)
+Isolation: disposable postgres container attached only to the Compose network with a random
+password; removed on exit. No live database or live volume was touched. No secret values
+are recorded in this evidence.
+
+Procedure:
+1. Start empty postgres:16 with POSTGRES_DB=trustfarm.
+2. Run `docker compose run --rm --no-deps migrate` against the empty DB (owner URL),
+   with APP_DB_PASSWORD and runtime DATABASE_URL overridden to the disposable instance.
+3. Run migrate a second time to verify idempotency.
+4. Inspect schema_migrations, tables, RLS enabled/forced, policies, seeded orgs and tf_app role.
+5. Probe empty-context tf_app queries for tenant tables (RLS must return 0 rows).
+6. Start a disposable backend container with the final image against the migrated DB
+   (MQTT disabled locally for this isolated DB-only probe), call /health, admin login, /me
+   membership check and /zones on the fresh customer workspace.
+
+Captured output:
+== starting disposable postgres:16 (tf-clean-mig-bceb5490) on compose network ==
+== migration run 1 (fresh DB, final backend image) ==
+INFO:trustfarm.migrations:Applying migration 001_platform.sql
+INFO:trustfarm.migrations:Applying migration 002_rls_returning_policies.sql
+INFO:trustfarm.migrations:Applying migration 003_session_org.sql
+INFO:trustfarm.migrations:Applying migration 004_dead_letter_replay_policy.sql
+INFO:trustfarm.migrations:Applying migration 005_auth_rls.sql
+INFO:trustfarm.migrations:Applying migration 006_communication.sql
+Applied: ['001_platform.sql', '002_rls_returning_policies.sql', '003_session_org.sql', '004_dead_letter_replay_policy.sql', '005_auth_rls.sql', '006_communication.sql']
+== migration run 2 (idempotency) ==
+Applied: []
+== schema / RLS / role inspection ==
+migrations|001_platform.sql,002_rls_returning_policies.sql,003_session_org.sql,004_dead_letter_replay_policy.sql,005_auth_rls.sql,006_communication.sql
+public_tables|53
+rls_enabled|53
+rls_forced|52
+policies|68
+organizations|demo-farm,platform
+tf_app_flags|f|f|f|f|t
+== empty-context tf_app RLS probe ==
+BEGIN
+SET
+tf_app_empty_organizations=0
+tf_app_empty_users=0
+tf_app_empty_farms=0
+tf_app_empty_zones=0
+tf_app_empty_conversations=0
+tf_app_empty_messages=0
+COMMIT
+== starting disposable backend against clean DB ==
+clean_backend_health 200 True trustfarm-api
+clean_admin_login 200 admin
+clean_admin_memberships demo-farm,platform
+fresh_customer_zones []
+CLEAN_DB_BACKEND_OK
+== clean-db verification complete ==

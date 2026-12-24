@@ -1,0 +1,41 @@
+  PASS 001 pre-test synthetic QA cleanup
+  PASS 002 admin workspace selection — platform_org=1 customer_org=2
+  PASS 003 platform creates customer + owner invitation + single-use accept
+  PASS 004 refresh rotation + reuse family revocation + logout revocation
+  PASS 005 login lockout threshold and recovery
+  PASS 006 password reset token flow + session revocation
+  PASS 007 MFA enrollment, TOTP, single-use recovery codes, session revocation, disable
+  PASS 008 profile update
+  PASS 009 organisation onboarding and profile
+  PASS 010 farms + zones + default advisory zone profile
+  PASS 011 subscription entitlement enforcement (max_farms)
+  PASS 012 invitations + memberships with farm assignments
+  PASS 013 farm-scoped RBAC: manager
+  PASS 014 farm-scoped RBAC: field employee
+  PASS 015 viewer / guest role restrictions
+  PASS 016 task lifecycle, assignment visibility and field completion
+  PASS 017 notifications read/unread + preferences
+  PASS 018 zone profile versioning and advisory-only enforcement
+  PASS 019 HTTP telemetry validation + trust/recommendation pipeline
+  PASS 020 alert lifecycle ack/assign/resolve
+  PASS 021 equipment, work orders, crop cycles, harvests, resource logs
+  PASS 022 conversation chat, replies, read state, deletion rules
+  PASS 023 support ticket SLA lifecycle and permissions
+  PASS 024 CSV/JSON exports, checksum, authorisation, reports overview
+  PASS 025 explicit cross-tenant isolation across farms/zones/tasks/equipment/tickets/exports/alerts/audit
+  PASS 026 platform staff access gated by explicit service grant
+  PASS 027 service grants: read/write scope, farm scope, revoke, expiry
+  PASS 028 RLS tenant isolation, INSERT/UPDATE/DELETE enforcement, audit append-only, least-privilege role
+  PASS 029 assistant entitlement gate, platform toggle, tenant-isolated threads, model status
+  PASS 030 assistant deterministic fallback with scoped citations and private thread history
+  PASS 031 assistant advisory-only / prompt-injection safety refusals
+  PASS 032 assistant SSE streaming start/delta/done with persistence
+  PASS 033 assistant feedback permissions and usage metering
+  PASS 034 assistant daily quota gate and usage limit state
+  PASS 035 assistant enable/disable gate lifecycle
+  PASS 036 organisation suspension revokes sessions and blocks login; reactivation restores
+  PASS 037 organisation closure request/cancel/cooling-off/complete with session revocation
+  PASS 038 platform audit trail coverage
+
+ALL 38 PLATFORM CHECKS PASSED
+synthetic QA data cleaned up

@@ -1,0 +1,68 @@
+TrustFarm INNOVA — measured k6 load test (synthetic QA tenant)
+Date (UTC): 2026-12-24
+Command: K6_BIN='/Users/ridma/RK AI STUDIO/tools/k6/k6' python3 tests/load_test.py
+Scope: local stack guardrails only; PERF-01 launch budgets remain owner decision D33.
+============================================================
+95)<500' p(95)=274.93ms
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 5936    98.600422/s
+    checks_succeeded...: 100.00% 5936 out of 5936
+    checks_failed......: 0.00%   0 out of 5936
+
+    ✓ status 200
+
+    HTTP
+    http_req_duration..............: avg=142.11ms min=2.13ms  med=162.56ms p(90)=227.56ms p(95)=245.78ms p(99)=281.76ms max=376.92ms
+      { endpoint:farms }...........: avg=155.65ms min=8.47ms  med=168.03ms p(90)=218.72ms p(95)=235.92ms p(99)=279.52ms max=358.55ms
+      { endpoint:readings }........: avg=163.95ms min=9.88ms  med=179.24ms p(90)=229.97ms p(95)=248.12ms p(99)=280.35ms max=330.92ms
+      { endpoint:status }..........: avg=187.28ms min=12.3ms  med=206.51ms p(90)=257.82ms p(95)=274.93ms p(99)=310.79ms max=376.92ms
+      { expected_response:true }...: avg=142.11ms min=2.13ms  med=162.56ms p(90)=227.56ms p(95)=245.78ms p(99)=281.76ms max=376.92ms
+    http_req_failed................: 0.00%  0 out of 5936
+    http_reqs......................: 5936   98.600422/s
+
+    EXECUTION
+    iteration_duration.............: avg=1.19s    min=268.2ms med=1.34s    p(90)=1.47s    p(95)=1.51s    p(99)=1.56s    max=1.64s   
+    iterations.....................: 848    14.085775/s
+    vus............................: 1      min=1         max=20
+    vus_max........................: 20     min=20        max=20
+
+    NETWORK
+    data_received..................: 9.5 MB 158 kB/s
+    data_sent......................: 2.0 MB 33 kB/s
+
+
+
+
+LOAD_TEST_REPORT {
+  "suffix": "2612242334022635",
+  "iterations": 848,
+  "http_requests": 5936,
+  "http_req_rate_per_s": 98.6,
+  "http_req_failed_rate": 0.0,
+  "checks_rate": 1.0,
+  "duration_ms": {
+    "avg": 142.12,
+    "med": 162.57,
+    "p90": 227.56,
+    "p95": 245.79,
+    "p99": 281.77,
+    "max": 376.93
+  },
+  "endpoint_p95_ms": {
+    "status": 274.94,
+    "farms": 235.93,
+    "readings": 248.13
+  },
+  "mirrored_device_health": "online",
+  "telemetry_readings_ingested": 65,
+  "dead_letters_before": 1,
+  "dead_letters_after": 1,
+  "note": "Synthetic QA tenant; thresholds are local guardrails, launch budgets await D33."
+}
+LOAD_TEST_OK

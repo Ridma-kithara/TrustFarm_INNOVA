@@ -1,0 +1,21 @@
+  PASS 001 pre-test synthetic QA cleanup
+  PASS 002 synthetic tenants ready
+  PASS 003 platform device inventory registration and validation
+  PASS 004 provisioning token claim, single-use, hashed credential and assignment
+  PASS 005 devices replay/later/rate provisioned and claimed
+  PASS 006 per-device MQTT credentials and client-id pinning
+  PASS 007 broker dynamic-security ACL blocks cross-device publish and device subscriptions
+  PASS 008 valid per-device MQTT telemetry -> trust/advice/device health
+  PASS 009 idempotent duplicate handling and subsequent sequence processing
+  PASS 010 clock skew flagged as CLOCK_SKEW with server receive time authoritative
+  PASS 011 malformed/unknown/out-of-range/future/stale payloads dead-lettered with RLS protection
+  PASS 012 replaying identical QoS message x10 creates exactly one reading/trust/recommendation/energy
+  PASS 013 controlled dead-letter replay with validation, single-use and audit
+  PASS 014 device credential rotation invalidates old broker secret and keeps telemetry working
+  PASS 015 device revocation deletes broker client and ingestion refuses stolen device
+  PASS 016 per-device telemetry rate limit dead-letters excess publishes — accepted=120
+  PASS 017 legacy MQTT bridge ingests validated readings and dead-letters future timestamp
+  PASS 018 cross-tenant device and telemetry isolation
+
+ALL 18 IOT CHECKS PASSED
+synthetic QA data cleaned up

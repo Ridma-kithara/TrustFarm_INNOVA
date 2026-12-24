@@ -1,0 +1,48 @@
+TrustFarm INNOVA — security / secret / dependency scan evidence
+Date (UTC): 2026-12-24
+Scope: tracked + non-ignored untracked repository files, live HTTP security headers, web production dependency audit and built web bundle check.
+Tools not installed in this environment: gitleaks, trivy, bandit, semgrep, pip-audit, IaC/image scanners (not run).
+============================================================
+--- custom high-signal secret/client/key scan ---
+scanned_files=290
+high_signal_secret_hits=0
+tracked_dotenv=no
+local_dotenv_ignored=yes
+tracked_key_or_cert_files=0
+client_side_gemini_key_values=0
+client_side_gemini_env_name_mentions=1 (web/src/pages/Models.tsx)
+  note: mentions are UI warning copy instructing users never to supply the key client-side; no key value present.
+firmware_setInsecure_hits=0
+
+--- npm audit --omit=dev (web/) ---
+found 0 vulnerabilities
+react-router versions:
+trustfarm-web@2.0.0 /Users/ridma/University/Icbt HD/innova/TrastFarm_innova2026/web
+└─┬ react-router-dom@7.18.8
+  └── react-router@7.18.8
+
+
+--- built web image bundle check ---
+AIza-pattern files in /usr/share/nginx/html: 0
+literal GEMINI_API_KEY occurrences in built assets: 2 (Models page warning copy only; no key value)
+
+--- live HTTP headers: web / ---
+HTTP/1.1 200 OK
+Server: nginx
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: strict-origin-when-cross-origin
+Permissions-Policy: geolocation=(), microphone=(self), camera=(self), payment=(), usb=()
+Cross-Origin-Opener-Policy: same-origin
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+
+--- live HTTP headers: backend /health ---
+HTTP/1.1 200 OK
+server: uvicorn
+x-content-type-options: nosniff
+x-frame-options: DENY
+referrer-policy: no-referrer
+permissions-policy: geolocation=(), microphone=(self), camera=(self)
+
+--- dependency remediation note ---
+Earlier npm audit reported 1 high + 1 moderate in react-router/react-router-dom 6.30.6 (open redirect/SSR hydration/ReDoS advisories). Upgraded react-router-dom to 7.18.8; rebuild and 6-engine browser audit repeated; final npm audit 0 vulnerabilities.

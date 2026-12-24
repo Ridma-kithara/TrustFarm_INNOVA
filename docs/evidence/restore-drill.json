@@ -1,0 +1,62 @@
+{
+  "status": "passed",
+  "executed_at_utc": "20261224T172900Z",
+  "environment": "disposable local postgres:16 container + temporary media directory (no live volume touched)",
+  "backup_manifest": {
+    "project": "TrustFarm INNOVA",
+    "created_at_utc": "20261224T172901Z",
+    "git_commit": "7ee0e6d",
+    "format": "pg_dump custom + gzip media tar",
+    "database": {
+      "file": "db.dump",
+      "bytes": 1723141,
+      "sha256": "1b95f06c272315d8fac97a60631ed373a93f88223621a7da4915e43aacb1054a"
+    },
+    "media": {
+      "file": "media.tar.gz",
+      "bytes": 23001,
+      "sha256": "e9bdea31ee7f940c067643f8a9bafac84ee31962240422647d9dde264dc68a8a"
+    },
+    "migrations": [
+      "001_platform.sql",
+      "002_rls_returning_policies.sql",
+      "003_session_org.sql",
+      "004_dead_letter_replay_policy.sql",
+      "005_auth_rls.sql",
+      "006_communication.sql"
+    ],
+    "contains_customer_data": true
+  },
+  "restored_database": {
+    "row_counts": {
+      "attachments": 4,
+      "audit_logs": 649,
+      "conversations": 2,
+      "farms": 2,
+      "messages": 11,
+      "organizations": 3,
+      "readings": 13884,
+      "users": 3,
+      "zones": 3
+    },
+    "rls_enabled_tables": 53,
+    "rls_policies": 68,
+    "migrations": [
+      "001_platform.sql",
+      "002_rls_returning_policies.sql",
+      "003_session_org.sql",
+      "004_dead_letter_replay_policy.sql",
+      "005_auth_rls.sql",
+      "006_communication.sql"
+    ]
+  },
+  "restored_media": {
+    "files": 19,
+    "bytes": 118784
+  },
+  "source_and_restore_counts_match": true,
+  "scope_notes": [
+    "Logical pg_dump/pg_restore drill only; WAL archiving / point-in-time recovery is not configured.",
+    "Production RPO/RTO targets remain owner decisions and require off-host encrypted storage, monitoring and scheduled execution."
+  ]
+}
