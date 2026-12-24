@@ -6,7 +6,7 @@ import 'package:trustfarm_mobile/main.dart' as app;
 /// End-to-end smoke test against the live local stack:
 ///   docker compose up -d   (db, mqtt, ai_service, backend, web)
 /// Run with the backend API reachable from the device:
-///   flutter test integration_test/app_test.dart -d <device> \
+///   flutter test integration_test/app_test.dart -d `<device>` \
 ///     --dart-define=API_URL=http://localhost:8000   # iOS/web
 ///     --dart-define=API_URL=http://10.0.2.2:8000    # Android emulator
 void main() {
@@ -14,10 +14,12 @@ void main() {
 
   testWidgets('signs in against the live backend and reaches the dashboard',
       (tester) async {
-    const email = String.fromEnvironment('E2E_EMAIL',
-        defaultValue: 'ridmakithara19@gmail.com');
-    const password =
-        String.fromEnvironment('E2E_PASSWORD', defaultValue: 'admin123');
+    const email = String.fromEnvironment('E2E_EMAIL');
+    const password = String.fromEnvironment('E2E_PASSWORD');
+    if (email.isEmpty || password.isEmpty) {
+      fail('Provide --dart-define=E2E_EMAIL=... --dart-define=E2E_PASSWORD=... '
+          'for a disposable QA account; never commit real credentials.');
+    }
 
     app.main();
 

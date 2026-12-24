@@ -51,6 +51,7 @@ class TrustFarmApi {
   final http.Client _client;
 
   static const _tokenKey = 'token';
+  static const _refreshKey = 'refresh_token';
   static const _userKey = 'session:user';
   static const _cachePrefix = 'cache:v2:';
 
@@ -59,6 +60,8 @@ class TrustFarmApi {
   );
 
   String? _token;
+  String? _refreshToken;
+  Future<bool>? _refreshFuture;
   UserProfile? _user;
 
   UserProfile? get currentUser => _user;
@@ -68,7 +71,8 @@ class TrustFarmApi {
 
   Future<UserProfile?> restoreSession() async {
     _token = await _readToken();
-    if (_token == null) return null;
+    _refreshToken = await _readRefreshToken();
+    if (_token == null && _refreshToken == null) return null;
 
     final prefs = await SharedPreferences.getInstance();
     final cachedUser = prefs.getString(_userKey);
@@ -86,7 +90,7 @@ class TrustFarmApi {
       await _saveUser(user);
       return user;
     } on UnauthorizedFailure {
-      await logout();
+      await _clearLocalSession();
       return null;
     } on ApiFailure {
       // Offline start with a previously verified identity is allowed. Data is
@@ -96,11 +100,17 @@ class TrustFarmApi {
     }
   }
 
-  Future<UserProfile> login(String email, String password) async {
+  Future<UserProfile> login(String email, String password,
+      {String? mfaCode}) async {
     final response = await _send(
       'POST',
       '/auth/login',
-      body: {'email': email.trim(), 'password': password},
+      body: {
+        'email': email.trim(),
+        'password': password,
+        if (mfaCode != null && mfaCode.trim().isNotEmpty)
+          'mfa_code': mfaCode.trim(),
+      },
       authenticated: false,
     );
     final map = _asMap(response);
@@ -110,6 +120,11 @@ class TrustFarmApi {
     }
     _token = token;
     await _writeToken(token);
+    final refresh = map['refresh_token'];
+    if (refresh is String && refresh.isNotEmpty) {
+      _refreshToken = refresh;
+      await _writeRefreshToken(refresh);
+    }
     final rawUser = map['user'];
     final user = rawUser is Map<String, dynamic>
         ? UserProfile.fromJson(rawUser)
@@ -122,9 +137,36 @@ class TrustFarmApi {
       UserProfile.fromJson(_asMap(await _send('GET', '/me')));
 
   Future<void> logout() async {
+    final token = _token;
+    final refresh = _refreshToken;
+    if (token != null || refresh != null) {
+      try {
+        await _client
+            .post(
+              Uri.parse('$baseUrl/auth/logout'),
+              headers: <String, String>{
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+                if (token != null) 'Authorization': 'Bearer $token',
+              },
+              body: jsonEncode({
+                if (refresh != null) 'refresh_token': refresh,
+              }),
+            )
+            .timeout(const Duration(seconds: 3));
+      } catch (_) {
+        // Best-effort server revocation; local credentials are always cleared.
+      }
+    }
+    await _clearLocalSession();
+  }
+
+  Future<void> _clearLocalSession() async {
     _token = null;
+    _refreshToken = null;
     _user = null;
     await _deleteToken();
+    await _deleteRefreshToken();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_userKey);
     final keys =
@@ -250,7 +292,79 @@ class TrustFarmApi {
     }
   }
 
+  /// Adds the bearer token when present; on a 401 it tries a single refresh
+  /// rotation and replays the request once.
   Future<dynamic> _send(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+    bool authenticated = true,
+  }) async {
+    try {
+      return await _sendOnce(method, path,
+          body: body, authenticated: authenticated);
+    } on UnauthorizedFailure {
+      if (!authenticated ||
+          _refreshToken == null ||
+          path == '/auth/refresh' ||
+          path == '/auth/login') {
+        rethrow;
+      }
+      final refreshed = await _refreshSession();
+      if (!refreshed) rethrow;
+      return _sendOnce(method, path, body: body, authenticated: true);
+    }
+  }
+
+  Future<bool> _refreshSession() {
+    final existing = _refreshFuture;
+    if (existing != null) return existing;
+    final future = _doRefresh();
+    _refreshFuture = future;
+    return future.whenComplete(() {
+      if (identical(_refreshFuture, future)) _refreshFuture = null;
+    });
+  }
+
+  Future<bool> _doRefresh() async {
+    final refresh = _refreshToken;
+    if (refresh == null || refresh.isEmpty) return false;
+    try {
+      final response = await _client
+          .post(
+            Uri.parse('$baseUrl/auth/refresh'),
+            headers: const <String, String>{
+              'Accept': 'application/json',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({'refresh_token': refresh}),
+          )
+          .timeout(const Duration(seconds: 10));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        return false;
+      }
+      final map = _asMap(jsonDecode(response.body));
+      final token = map['token'];
+      if (token is! String || token.isEmpty) return false;
+      _token = token;
+      await _writeToken(token);
+      final nextRefresh = map['refresh_token'];
+      if (nextRefresh is String && nextRefresh.isNotEmpty) {
+        _refreshToken = nextRefresh;
+        await _writeRefreshToken(nextRefresh);
+      }
+      final rawUser = map['user'];
+      if (rawUser is Map<String, dynamic>) {
+        final user = UserProfile.fromJson(rawUser);
+        await _saveUser(user);
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<dynamic> _sendOnce(
     String method,
     String path, {
     Map<String, dynamic>? body,
@@ -338,6 +452,34 @@ class TrustFarmApi {
     }
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('secure_fallback:$_tokenKey');
+  }
+
+  Future<String?> _readRefreshToken() async {
+    try {
+      return await _secure.read(key: _refreshKey);
+    } catch (_) {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getString('secure_fallback:$_refreshKey');
+    }
+  }
+
+  Future<void> _writeRefreshToken(String token) async {
+    try {
+      await _secure.write(key: _refreshKey, value: token);
+    } catch (_) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('secure_fallback:$_refreshKey', token);
+    }
+  }
+
+  Future<void> _deleteRefreshToken() async {
+    try {
+      await _secure.delete(key: _refreshKey);
+    } catch (_) {
+      // Fallback storage is cleared below.
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('secure_fallback:$_refreshKey');
   }
 
   Future<void> _saveUser(UserProfile user) async {

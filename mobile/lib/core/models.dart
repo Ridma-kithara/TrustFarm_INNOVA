@@ -63,7 +63,8 @@ class UserProfile {
         id: asInt(json['id']) ?? 0,
         email: asText(json['email']),
         name: asText(json['name'], fallback: asText(json['email'])),
-        role: asText(json['role'], fallback: 'farmer'),
+        role: asText(json['membership_role'],
+            fallback: asText(json['role'], fallback: 'farmer')),
         farmId: asInt(json['farm_id']),
       );
 

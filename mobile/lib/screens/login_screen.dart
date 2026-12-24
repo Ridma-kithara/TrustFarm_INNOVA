@@ -17,6 +17,7 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _mfaCode = TextEditingController();
   final _passwordFocus = FocusNode();
   bool _obscure = true;
   bool _submitting = false;
@@ -26,6 +27,7 @@ class _LoginScreenState extends State<LoginScreen> {
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _mfaCode.dispose();
     _passwordFocus.dispose();
     super.dispose();
   }
@@ -36,8 +38,8 @@ class _LoginScreenState extends State<LoginScreen> {
       _submitting = true;
       _error = null;
     });
-    final error =
-        await AppScope.read(context).signIn(_email.text, _password.text);
+    final error = await AppScope.read(context)
+        .signIn(_email.text, _password.text, mfaCode: _mfaCode.text);
     if (!mounted) return;
     setState(() {
       _submitting = false;
@@ -132,6 +134,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: _LoginCard(
                         email: _email,
                         password: _password,
+                        mfaCode: _mfaCode,
                         passwordFocus: _passwordFocus,
                         obscure: _obscure,
                         submitting: _submitting,
@@ -175,6 +178,7 @@ class _LoginScreenState extends State<LoginScreen> {
             _LoginCard(
               email: _email,
               password: _password,
+              mfaCode: _mfaCode,
               passwordFocus: _passwordFocus,
               obscure: _obscure,
               submitting: _submitting,
@@ -399,6 +403,7 @@ class _LoginCard extends StatelessWidget {
   const _LoginCard({
     required this.email,
     required this.password,
+    required this.mfaCode,
     required this.passwordFocus,
     required this.obscure,
     required this.submitting,
@@ -410,6 +415,7 @@ class _LoginCard extends StatelessWidget {
 
   final TextEditingController email;
   final TextEditingController password;
+  final TextEditingController mfaCode;
   final FocusNode passwordFocus;
   final bool obscure;
   final bool submitting;
@@ -559,6 +565,24 @@ class _LoginCard extends StatelessWidget {
                         color: TfColors.textMuted,
                       ),
                     ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                _FieldLabel('MFA OR RECOVERY CODE (IF ENABLED)'),
+                const SizedBox(height: 7),
+                TextField(
+                  controller: mfaCode,
+                  enabled: !submitting,
+                  keyboardType: TextInputType.text,
+                  textInputAction: TextInputAction.done,
+                  autofillHints: const [AutofillHints.oneTimeCode],
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  onSubmitted: (_) => onSubmit(),
+                  style: TfType.body(14, color: TfColors.text),
+                  decoration: const InputDecoration(
+                    hintText: '6-digit TOTP or recovery code',
+                    prefixIcon: Icon(Icons.shield_outlined, size: 18),
                   ),
                 ),
                 const SizedBox(height: 22),

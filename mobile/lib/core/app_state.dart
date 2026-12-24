@@ -88,7 +88,8 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  Future<String?> signIn(String email, String password) async {
+  Future<String?> signIn(String email, String password,
+      {String? mfaCode}) async {
     if (email.trim().isEmpty) return 'Enter your email address.';
     if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email.trim())) {
       return 'Enter a valid email address.';
@@ -99,7 +100,7 @@ class AppController extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      user = await api.login(email, password);
+      user = await api.login(email, password, mfaCode: mfaCode);
       phase = SessionPhase.signedIn;
       loading = false;
       lastSeenAlertId = null;
