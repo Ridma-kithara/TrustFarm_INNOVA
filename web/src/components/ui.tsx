@@ -1,6 +1,6 @@
 import {
   createContext, forwardRef, useCallback, useContext, useEffect, useId, useMemo, useRef, useState,
-  type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes,
+  type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from "react";
 import { createPortal } from "react-dom";
@@ -218,6 +218,10 @@ export function Toggle({
 function useFocusTrap(open: boolean, onClose: () => void) {
   const ref = useRef<HTMLDivElement | null>(null);
   const previous = useRef<Element | null>(null);
+  // Keep the latest close handler in a ref so re-renders of a modal form (every
+  // keystroke) do not re-run the trap effect and steal focus back to the first field.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => {
     if (!open) return;
     previous.current = document.activeElement;
@@ -235,15 +239,19 @@ function useFocusTrap(open: boolean, onClose: () => void) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        onClose();
+        e.preventDefault();
+        onCloseRef.current();
       }
       if (e.key === "Tab") {
         const items = focusable();
         if (!items.length) { e.preventDefault(); return; }
         const first = items[0];
         const last = items[items.length - 1];
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        if (e.shiftKey && (document.activeElement === first || !node?.contains(document.activeElement))) {
+          e.preventDefault(); last.focus();
+        } else if (!e.shiftKey && (document.activeElement === last || !node?.contains(document.activeElement))) {
+          e.preventDefault(); first.focus();
+        }
       }
     };
     document.addEventListener("keydown", onKey);
@@ -253,9 +261,9 @@ function useFocusTrap(open: boolean, onClose: () => void) {
       window.clearTimeout(t);
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prevOverflow;
-      if (previous.current instanceof HTMLElement) previous.current.focus();
+      if (previous.current instanceof HTMLElement && document.contains(previous.current)) previous.current.focus();
     };
-  }, [open, onClose]);
+  }, [open]);
   return ref;
 }
 
@@ -438,22 +446,44 @@ export function EmptyState({
 export function Tabs({
   tabs, value, onChange, ariaLabel,
 }: { tabs: Array<{ id: string; label: string; icon?: ReactNode; badge?: number }>; value: string; onChange: (id: string) => void; ariaLabel?: string }) {
+  const baseId = useId();
+  const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  const activeIndex = Math.max(0, tabs.findIndex((t) => t.id === value));
+  const select = (index: number) => {
+    const next = tabs[(index + tabs.length) % tabs.length];
+    if (!next) return;
+    onChange(next.id);
+    refs.current[(index + tabs.length) % tabs.length]?.focus();
+  };
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!tabs.length) return;
+    if (e.key === "ArrowRight") { e.preventDefault(); select(activeIndex + 1); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); select(activeIndex - 1); }
+    else if (e.key === "Home") { e.preventDefault(); select(0); }
+    else if (e.key === "End") { e.preventDefault(); select(tabs.length - 1); }
+  };
   return (
-    <div className="tabs" role="tablist" aria-label={ariaLabel}>
-      {tabs.map((tab) => (
-        <button
-          key={tab.id}
-          role="tab"
-          type="button"
-          aria-selected={value === tab.id}
-          className={`tab${value === tab.id ? " is-active" : ""}`}
-          onClick={() => onChange(tab.id)}
-        >
-          {tab.icon}
-          <span>{tab.label}</span>
-          {tab.badge !== undefined && tab.badge > 0 && <span className="tab-badge">{tab.badge}</span>}
-        </button>
-      ))}
+    <div className="tabs" role="tablist" aria-label={ariaLabel} onKeyDown={onKeyDown}>
+      {tabs.map((tab, index) => {
+        const selected = value === tab.id;
+        return (
+          <button
+            key={tab.id}
+            ref={(el) => { refs.current[index] = el; }}
+            id={`${baseId}-tab-${tab.id}`}
+            role="tab"
+            type="button"
+            aria-selected={selected}
+            tabIndex={selected ? 0 : -1}
+            className={`tab${selected ? " is-active" : ""}`}
+            onClick={() => onChange(tab.id)}
+          >
+            {tab.icon}
+            <span>{tab.label}</span>
+            {tab.badge !== undefined && tab.badge > 0 && <span className="tab-badge">{tab.badge}</span>}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -517,6 +547,7 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
+  const reduced = usePrefersReducedMotion();
   const seq = useRef(0);
   const remove = useCallback((id: number) => setItems((prev) => prev.filter((x) => x.id !== id)), []);
   const push = useCallback((message: string, tone: ToastTone = "info") => {
@@ -537,10 +568,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 layout
                 className={`toast toast-${item.tone}`}
                 role={item.tone === "error" ? "alert" : "status"}
-                initial={{ opacity: 0, y: 12, scale: 0.97 }}
+                initial={reduced ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.97 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 8, scale: 0.97 }}
-                transition={{ duration: 0.2 }}
+                exit={reduced ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.97 }}
+                transition={{ duration: reduced ? 0 : 0.2 }}
               >
                 <span className="toast-icon" aria-hidden="true">
                   {item.tone === "success" ? <CheckCircle2 size={17} /> : item.tone === "error" ? <AlertTriangle size={17} /> : <Info size={17} />}

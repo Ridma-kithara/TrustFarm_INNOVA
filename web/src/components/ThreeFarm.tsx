@@ -325,40 +325,19 @@ export default function ThreeFarm({ zones = [], interactive = true, illustrative
         mount.addEventListener("pointerleave", onLeave);
 
         let visible = true;
-        const io = new IntersectionObserver((entries) => {
-          visible = entries[0]?.isIntersecting ?? true;
-        }, { threshold: 0.05 });
-        io.observe(mount);
-
-        const resize = () => {
-          const rect = mount.getBoundingClientRect();
-          const w = Math.max(1, Math.floor(rect.width));
-          const h = Math.max(1, Math.floor(rect.height));
-          renderer.setSize(w, h, false);
-          camera.aspect = w / h;
-          // Pull the camera back on narrow portrait containers so the island stays in frame.
-          const aspect = camera.aspect;
-          const dist = aspect < 1 ? 1.22 : aspect < 1.4 ? 1.1 : 1;
-          camera.position.setLength(16.6 * dist);
-          camera.updateProjectionMatrix();
-          if (reduced) {
-            window.setTimeout(() => { if (!disposed) render(performance.now(), false); }, 0);
-          }
-        };
-        const ro = new ResizeObserver(resize);
-        ro.observe(mount);
-        resize();
-
-        const clockStart = performance.now();
         let raf = 0;
-        let frame = 0;
+        let running = false;
+        const clockStart = performance.now();
+        const targetCol = new THREE.Color();
+        const canAnimate = () => !reduced && visible && document.visibilityState !== "hidden" && !disposed;
+
         const render = (now: number, animate = true) => {
           const t = (now - clockStart) / 1000;
-          // Fade beacons to their live colour targets.
+          // Fade beacons to their live colour targets (reuse one Color to avoid per-frame GC).
           for (const b of beacons) {
             const target = b.targetColor;
             const c = b.mat.color;
-            const targetCol = new THREE.Color(target);
+            targetCol.setHex(target);
             if (animate) {
               c.lerp(targetCol, 0.08);
               b.mat.emissive.copy(c);
@@ -371,6 +350,9 @@ export default function ThreeFarm({ zones = [], interactive = true, illustrative
               b.ring.scale.setScalar(0.9 + pulse * 1.9);
               b.ringMat.opacity = Math.sin(pulse * Math.PI) * 0.55;
               b.mat.emissiveIntensity = 1.35 + Math.sin(t * 2 + b.phase) * 0.35;
+            } else {
+              b.ringMat.opacity = 0;
+              b.mat.emissiveIntensity = 1.35;
             }
           }
           if (!reduced) {
@@ -388,29 +370,61 @@ export default function ThreeFarm({ zones = [], interactive = true, illustrative
             camera.position.set(Math.sin(0.78) * 15.2, 7.6, Math.cos(0.78) * 15.2);
             camera.lookAt(0, 0.55, 0);
           }
-          if (visible && document.visibilityState !== "hidden") {
-            renderer.render(scene, camera);
-          }
+          renderer.render(scene, camera);
         };
 
         const loop = (now: number) => {
-          if (disposed) return;
-          frame += 1;
+          if (disposed) { running = false; return; }
+          if (!canAnimate()) { running = false; render(now, false); return; }
           render(now);
           raf = requestAnimationFrame(loop);
         };
+        const startLoop = () => {
+          if (disposed || running || reduced) return;
+          if (!visible || document.visibilityState === "hidden") { render(performance.now(), false); return; }
+          running = true;
+          raf = requestAnimationFrame(loop);
+        };
+        const stopLoop = () => {
+          running = false;
+          cancelAnimationFrame(raf);
+          raf = 0;
+        };
+
+        const io = new IntersectionObserver((entries) => {
+          visible = entries[0]?.isIntersecting ?? true;
+          if (visible) startLoop();
+          else stopLoop();
+        }, { threshold: 0.05 });
+        io.observe(mount);
+
+        const resize = () => {
+          const rect = mount.getBoundingClientRect();
+          const w = Math.max(1, Math.floor(rect.width));
+          const h = Math.max(1, Math.floor(rect.height));
+          renderer.setSize(w, h, false);
+          camera.aspect = w / h;
+          // Pull the camera back on narrow portrait containers so the island stays in frame.
+          const aspect = camera.aspect;
+          const dist = aspect < 1 ? 1.22 : aspect < 1.4 ? 1.1 : 1;
+          camera.position.setLength(16.6 * dist);
+          camera.updateProjectionMatrix();
+          if (!running) render(performance.now(), false);
+        };
+        const ro = new ResizeObserver(resize);
+        ro.observe(mount);
+        resize();
+
         const onVisibility = () => {
-          if (reduced) render(performance.now(), false);
+          if (document.visibilityState === "hidden") stopLoop();
+          else if (!reduced) startLoop();
+          else render(performance.now(), false);
         };
         document.addEventListener("visibilitychange", onVisibility);
-        // Render one frame immediately so there is never a blank canvas while loading.
+        // Render one static frame immediately so there is never a blank canvas while loading.
         render(performance.now(), false);
         setReady(true);
-        if (!reduced) {
-          raf = requestAnimationFrame(loop);
-        } else {
-          render(performance.now(), false);
-        }
+        if (!reduced) startLoop();
 
         const onContextLost = (e: Event) => {
           e.preventDefault();
@@ -419,7 +433,7 @@ export default function ThreeFarm({ zones = [], interactive = true, illustrative
         renderer.domElement.addEventListener("webglcontextlost", onContextLost);
 
         cleanup = () => {
-          cancelAnimationFrame(raf);
+          stopLoop();
           ro.disconnect();
           io.disconnect();
           document.removeEventListener("visibilitychange", onVisibility);
@@ -457,7 +471,8 @@ export default function ThreeFarm({ zones = [], interactive = true, illustrative
     <div className={`three-farm ${className}`.trim()}>
       <div ref={mountRef} className="three-mount" aria-hidden="true" />
       {!ready && (
-        <div className="three-loading" aria-hidden="true">
+        <div className="three-placeholder" aria-hidden="true">
+          <FarmFallback zones={zones} illustrative={illustrative} />
           <span className="three-loading-glow" />
         </div>
       )}

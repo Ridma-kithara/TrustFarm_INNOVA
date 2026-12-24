@@ -25,7 +25,8 @@ type ModelsPayload = {
 
 type UsagePayload = {
   user: AssistantUsage;
-  org: AssistantUsage;
+  /** Null when the actor lacks `assistant.use`; only org-wide counters are hidden. */
+  org: AssistantUsage | null;
   limits: Record<string, number>;
   recent?: Array<Record<string, unknown>>;
 };
@@ -124,7 +125,7 @@ export default function ModelsPage() {
         <PageHeader
           eyebrow="Platform governance"
           title="Assistant models"
-          subtitle="Server-side assistant provider configuration, model discovery and usage metering."
+          subtitle="AGRO server-side provider configuration, model discovery and usage metering."
         />
         <InlineAlert tone="warning" title="Permission required">
           Inspecting assistant provider models requires the <code className="inline-code">assistant.models</code> platform permission. It is granted to the platform owner only.
@@ -145,7 +146,7 @@ export default function ModelsPage() {
       <PageHeader
         eyebrow="Platform governance"
         title="Assistant models"
-        subtitle="Inspect the server-side assistant provider, discovered models, per-organisation enablement and metered usage. Provider keys stay in server-side secrets and are never sent to the browser."
+        subtitle="Inspect the server-side AGRO provider, discovered models, per-organisation enablement and metered usage. Provider keys stay in server-side secrets and are never sent to the browser."
         actions={(
           <Button
             variant="ghost"
@@ -233,7 +234,7 @@ export default function ModelsPage() {
             <Card>
               <SectionHeader
                 eyebrow="Safety"
-                title="Assistant guardrails"
+                title="AGRO guardrails"
                 subtitle="Model selection never relaxes the platform's advisory-only and privacy boundaries."
               />
               <ul className="check-list">
@@ -241,7 +242,7 @@ export default function ModelsPage() {
                 <li className="is-done"><span className="check-mark" aria-hidden="true">✓</span><span><strong>Tenant-isolated context.</strong> Farm, zone, telemetry and trust context is scoped to the requesting user's organisation and farm access.</span></li>
                 <li className="is-done"><span className="check-mark" aria-hidden="true">✓</span><span><strong>Privacy minimisation.</strong> Only bounded, necessary farm context is sent to the provider; credentials and personal data are excluded.</span></li>
                 <li className="is-done"><span className="check-mark" aria-hidden="true">✓</span><span><strong>Metering &amp; limits.</strong> Per-user daily requests and per-organisation daily tokens are capped and recorded; quota exhaustion degrades to deterministic guidance.</span></li>
-                <li className="is-done"><span className="check-mark" aria-hidden="true">✓</span><span><strong>Fallback.</strong> When the provider is unavailable, the assistant serves the rule-based advisor with an explicit degraded reason.</span></li>
+                <li className="is-done"><span className="check-mark" aria-hidden="true">✓</span><span><strong>Fallback.</strong> When the provider is unavailable, AGRO serves the rule-based advisor with an explicit degraded reason.</span></li>
               </ul>
             </Card>
           </div>
@@ -292,7 +293,7 @@ export default function ModelsPage() {
           <Card>
             <SectionHeader
               eyebrow="Metering"
-              title="Organisation assistant status &amp; usage"
+              title="Organisation AGRO status &amp; usage"
               subtitle={status
                 ? `Current platform workspace: ${humanize(status.org_status)}. Assistant gate: ${status.org_enabled ? "enabled" : "disabled"}.`
                 : "Usage metering requires assistant.use permission on the current workspace."}
@@ -314,21 +315,35 @@ export default function ModelsPage() {
                     limit={Number(usage.limits.daily_requests_per_user ?? 0)}
                     unit="requests"
                   />
-                  <UsageMeter
-                    label="Organisation tokens today"
-                    used={usage.org.tokens_in + usage.org.tokens_out}
-                    limit={Number(usage.limits.daily_tokens_per_org ?? 0)}
-                    unit="tokens"
-                  />
-                  <div className="usage-meter">
-                    <div className="usage-meter-head">
-                      <span>Estimated cost today</span>
-                      <strong>{usage.org.estimated_cost_cents}¢</strong>
+                  {usage.org ? (
+                    <>
+                      <UsageMeter
+                        label="Organisation tokens today"
+                        used={usage.org.tokens_in + usage.org.tokens_out}
+                        limit={Number(usage.limits.daily_tokens_per_org ?? 0)}
+                        unit="tokens"
+                      />
+                      <div className="usage-meter">
+                        <div className="usage-meter-head">
+                          <span>Estimated cost today</span>
+                          <strong>{usage.org.estimated_cost_cents}¢</strong>
+                        </div>
+                        <p className="muted small">
+                          Recorded for budget monitoring only. Requests today: {usage.org.requests}. Input tokens: {fmtCompact(usage.org.tokens_in)} · Output tokens: {fmtCompact(usage.org.tokens_out)}.
+                        </p>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="usage-meter">
+                      <div className="usage-meter-head">
+                        <span>Organisation usage</span>
+                        <strong>Hidden for limited role</strong>
+                      </div>
+                      <p className="muted small">
+                        Your role can use the assistant within its personal daily cap, but organisation-wide tokens and cost are only visible to roles holding <code className="inline-code">assistant.use</code>.
+                      </p>
                     </div>
-                    <p className="muted small">
-                      Recorded for budget monitoring only. Requests today: {usage.org.requests}. Input tokens: {fmtCompact(usage.org.tokens_in)} · Output tokens: {fmtCompact(usage.org.tokens_out)}.
-                    </p>
-                  </div>
+                  )}
                 </div>
 
                 <SectionHeader

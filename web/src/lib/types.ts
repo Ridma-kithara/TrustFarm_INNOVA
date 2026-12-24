@@ -425,18 +425,57 @@ export type Equipment = {
   created_at: string;
 };
 
+export type ChatParticipant = {
+  user_id: number;
+  name: string;
+  role: string;
+  online: boolean;
+  joined_at?: string | null;
+  can_remove?: boolean;
+};
+
 export type Conversation = {
   id: number;
   farm_id: number | null;
+  farm_name?: string | null;
   type: string;
   name: string | null;
+  title: string;
+  description: string | null;
+  avatar_color: string | null;
   created_by: number;
   created_at: string;
+  updated_at: string;
   archived_at: string | null;
-  last_message: { body: string; created_at: string; sender_user_id: number | null } | null;
+  last_message: {
+    id: number; body: string; kind: string; created_at: string;
+    sender_user_id: number | null; sender_name: string; deleted: boolean;
+  } | null;
   unread: number;
-  participants?: Array<{ user_id: number; name: string | null; email: string | null; role: string }>;
+  muted: boolean;
+  pinned: boolean;
+  pinned_at: string | null;
+  archived: boolean;
+  is_owner: boolean;
+  participants: ChatParticipant[];
+  member_count: number;
+  can_manage: boolean;
 };
+
+export type ChatAttachment = {
+  id: number;
+  filename: string;
+  mime: string;
+  size_bytes: number;
+  kind: "image" | "file" | "voice" | "video" | string;
+  duration_ms: number | null;
+  scan_status: string;
+  checksum: string;
+};
+
+export type ChatReaction = { emoji: string; count: number; mine: boolean; user_ids: number[] };
+
+export type ChatReadReceipt = { user_id: number; name: string; at: string | null };
 
 export type ChatMessage = {
   id: number;
@@ -444,9 +483,71 @@ export type ChatMessage = {
   sender_user_id: number | null;
   sender_name: string;
   body: string;
+  kind: string;
   reply_to_id: number | null;
+  reply_to?: { id: number; sender_user_id: number | null; sender_name: string; body: string; kind: string; deleted: boolean } | null;
   created_at: string;
   edited_at?: string | null;
+  deleted_at?: string | null;
+  deleted?: boolean;
+  client_msg_id?: string | null;
+  forwarded_from_id?: number | null;
+  starred?: boolean;
+  pinned?: boolean;
+  reactions?: ChatReaction[];
+  attachments?: ChatAttachment[];
+  read_by?: ChatReadReceipt[];
+  meta?: Record<string, unknown>;
+};
+
+export type ChatContact = {
+  user_id: number;
+  membership_id: number;
+  name: string;
+  role: string;
+  role_label: string;
+  platform_staff: boolean;
+  online: boolean;
+};
+
+export type ChatSearchHit = {
+  conversation_id: number;
+  conversation_title: string;
+  conversation_type: string;
+  message: ChatMessage;
+};
+
+export type CallParticipant = {
+  user_id: number;
+  name: string;
+  status: string;
+  joined_at: string | null;
+  left_at: string | null;
+  online: boolean;
+};
+
+export type CallSession = {
+  id: number;
+  conversation_id: number;
+  conversation_title: string | null;
+  kind: string;
+  status: string;
+  initiator_id: number;
+  initiator_name: string;
+  created_at: string;
+  accepted_at: string | null;
+  started_at: string | null;
+  ended_at: string | null;
+  ended_by: number | null;
+  my_status: string | null;
+  participants: CallParticipant[];
+};
+
+export type IceConfig = {
+  ice_servers: RTCIceServer[];
+  stun_configured: boolean;
+  turn_configured: boolean;
+  note: string;
 };
 
 export type SupportTicket = {
@@ -538,7 +639,8 @@ export type AssistantStatus = {
   subscription: { plan_code: string; status: string; assistant_enabled: boolean } | null;
   provider: { configured: boolean; provider: string; model?: string | null; detail?: string; key_source?: string | null };
   usage: AssistantUsage;
-  org_usage_today: AssistantUsage;
+  /** Null for roles without `assistant.use` — org-wide usage is hidden from limited roles. */
+  org_usage_today: AssistantUsage | null;
   limits: { daily_requests_per_user: number; daily_tokens_per_org: number; max_message_chars: number; timeout_seconds: number };
   advisory_only: boolean;
   safety_notice: string;

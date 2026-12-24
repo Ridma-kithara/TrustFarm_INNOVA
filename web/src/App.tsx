@@ -36,9 +36,19 @@ function Lazy({ children }: { children: ReactNode }) {
 }
 
 function RequireAuth({ children }: { children: ReactNode }) {
-  const { me, loading } = useAuth();
+  const { me, loading, bootError, retrySession, logout } = useAuth();
   const location = useLocation();
   if (loading && !me) return <WorkspaceSplash label="Restoring your session…" />;
+  if (!me && bootError) {
+    return (
+      <WorkspaceSplash
+        label="Could not restore your session"
+        detail={`${bootError}. Your sign-in was not discarded — retry when the connection is available.`}
+        onRetry={() => void retrySession()}
+        onSignOut={() => void logout()}
+      />
+    );
+  }
   if (!me) {
     return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
   }

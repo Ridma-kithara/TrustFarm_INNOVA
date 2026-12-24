@@ -10,6 +10,8 @@ import { useAuth } from "../lib/auth";
 import { usePrefersReducedMotion } from "../lib/hooks";
 import FarmTwin from "../components/FarmTwin";
 import { Badge, Button, Field, InlineAlert, Input } from "../components/ui";
+import AppearanceControls from "../components/AppearanceControls";
+import { useI18n } from "../lib/i18n";
 
 function AuthBrandPanel() {
   const reduced = usePrefersReducedMotion();
@@ -34,7 +36,7 @@ function AuthBrandPanel() {
       </motion.div>
       <ul className="auth-points">
         <li><ShieldCheck size={16} aria-hidden="true" /> Tenant isolation enforced by database policies</li>
-        <li><Sparkles size={16} aria-hidden="true" /> Advisory-only assistant, grounded in your farm</li>
+        <li><Sparkles size={16} aria-hidden="true" /> AGRO — advisory-only, grounded in your farm</li>
         <li><Lock size={16} aria-hidden="true" /> No automatic pump or valve control</li>
       </ul>
     </aside>
@@ -42,6 +44,8 @@ function AuthBrandPanel() {
 }
 
 export function LoginPage() {
+  useEffect(() => { document.title = "Sign in · TrustFarm INNOVA"; }, []);
+  const { t } = useI18n();
   const { me, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -93,6 +97,7 @@ export function LoginPage() {
     <div className="auth-shell">
       <AuthBrandPanel />
       <main className="auth-main">
+        <div className="auth-appearance"><AppearanceControls /></div>
         <motion.div
           className="auth-card"
           initial={reduced ? { opacity: 0 } : { opacity: 0, y: 14 }}
@@ -101,8 +106,8 @@ export function LoginPage() {
         >
           <div className="auth-head">
             <Badge tone="green" icon={<Lock size={12} />}>Secure workspace</Badge>
-            <h1>Welcome back</h1>
-            <p>Sign in to your TrustFarm workspace. Your organisation and role determine what you can see and do.</p>
+            <h1>{t("auth.welcomeBack")}</h1>
+            <p>{t("landing.subtitle")}</p>
           </div>
 
           {error && (
@@ -112,7 +117,7 @@ export function LoginPage() {
           )}
 
           <form className="auth-form" onSubmit={submit} noValidate>
-            <Field label="Email address" htmlFor="login-email" required>
+            <Field label={t("auth.email")} htmlFor="login-email" required>
               <div className="input-icon-wrap">
                 <Mail size={16} aria-hidden="true" />
                 <Input
@@ -128,7 +133,7 @@ export function LoginPage() {
                 />
               </div>
             </Field>
-            <Field label="Password" htmlFor="login-password" required>
+            <Field label={t("auth.password")} htmlFor="login-password" required>
               <div className="input-icon-wrap input-icon-after">
                 <Lock size={16} aria-hidden="true" />
                 <Input
@@ -193,6 +198,7 @@ export function LoginPage() {
 }
 
 export function AcceptInvitationPage() {
+  useEffect(() => { document.title = "Accept invitation · TrustFarm INNOVA"; }, []);
   const [params] = useSearchParams();
   const [token, setToken] = useState(params.get("token") || "");
   const [name, setName] = useState("");
@@ -224,6 +230,7 @@ export function AcceptInvitationPage() {
   return (
     <div className="auth-shell auth-shell-simple">
       <main className="auth-main auth-main-single">
+        <div className="auth-appearance"><AppearanceControls /></div>
         <motion.div className="auth-card" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
           <Link to="/login" className="back-link"><ArrowLeft size={15} /> Back to sign in</Link>
           {result ? (
@@ -299,6 +306,7 @@ export function AcceptInvitationPage() {
 }
 
 export function ResetPasswordPage() {
+  useEffect(() => { document.title = "Reset password · TrustFarm INNOVA"; }, []);
   const [params] = useSearchParams();
   const [token, setToken] = useState(params.get("token") || "");
   const [email, setEmail] = useState("");
@@ -348,6 +356,7 @@ export function ResetPasswordPage() {
   return (
     <div className="auth-shell auth-shell-simple">
       <main className="auth-main auth-main-single">
+        <div className="auth-appearance"><AppearanceControls /></div>
         <motion.div className="auth-card" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
           <Link to="/login" className="back-link"><ArrowLeft size={15} /> Back to sign in</Link>
           {done ? (

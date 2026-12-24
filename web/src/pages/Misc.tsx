@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Compass, Leaf, ShieldAlert } from "lucide-react";
 import { Button, Card, EmptyState } from "../components/ui";
@@ -63,6 +64,7 @@ export function NotFoundPage() {
 }
 
 export function PublicNotFoundPage() {
+  useEffect(() => { document.title = "Page not found · TrustFarm INNOVA"; }, []);
   return (
     <div className="public-not-found">
       <EmptyState
@@ -80,13 +82,22 @@ export function PublicNotFoundPage() {
   );
 }
 
-export function WorkspaceSplash({ label = "Opening your workspace…" }: { label?: string }) {
+export function WorkspaceSplash({
+  label = "Opening your workspace…", detail, onRetry, onSignOut,
+}: { label?: string; detail?: string; onRetry?: () => void; onSignOut?: () => void }) {
   return (
-    <div className="splash" role="status" aria-live="polite">
+    <div className="splash" role={detail ? "alert" : "status"} aria-live="polite">
       <div className="splash-mark" aria-hidden="true"><Leaf size={28} /></div>
       <strong className="splash-brand">TrustFarm</strong>
       <p>{label}</p>
-      <div className="splash-bar" aria-hidden="true"><span /></div>
+      {detail && <p className="splash-detail">{detail}</p>}
+      {onRetry && (
+        <div className="splash-actions">
+          <Button variant="primary" size="sm" onClick={onRetry}>Retry</Button>
+          {onSignOut && <Button variant="ghost" size="sm" onClick={onSignOut}>Sign out</Button>}
+        </div>
+      )}
+      {!detail && <div className="splash-bar" aria-hidden="true"><span /></div>}
     </div>
   );
 }

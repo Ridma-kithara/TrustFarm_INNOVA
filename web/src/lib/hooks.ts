@@ -107,7 +107,7 @@ const themeListeners = new Set<ThemeListener>();
 function readStoredTheme(): ThemeMode {
   try {
     const saved = localStorage.getItem("tf.theme");
-    return saved === "light" || saved === "dark" || saved === "system" ? saved : "dark";
+    return saved === "light" || saved === "dark" || saved === "system" ? saved : "system";
   } catch {
     return "dark";
   }
@@ -117,7 +117,7 @@ function applyThemeToDocument(mode: ThemeMode, resolved: "light" | "dark") {
   document.documentElement.dataset.theme = resolved;
   document.documentElement.dataset.themeMode = mode;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", resolved === "dark" ? "#07110c" : "#f5f2ea");
+  if (meta) meta.setAttribute("content", resolved === "dark" ? "#07110c" : "#f3f0e6");
 }
 
 function broadcastTheme(mode: ThemeMode) {
@@ -190,7 +190,11 @@ export function useMediaQuery(query: string): boolean {
 }
 
 export function usePrefersReducedMotion(): boolean {
-  return useMediaQuery("(prefers-reduced-motion: reduce)");
+  const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
+  useEffect(() => {
+    document.documentElement.dataset.reducedMotion = reduced ? "true" : "false";
+  }, [reduced]);
+  return reduced;
 }
 
 export function useInterval(callback: () => void, ms: number | null) {

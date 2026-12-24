@@ -8,6 +8,8 @@ import {
 } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { usePrefersReducedMotion } from "../lib/hooks";
+import { useI18n } from "../lib/i18n";
+import AppearanceControls from "../components/AppearanceControls";
 import FarmTwin from "../components/FarmTwin";
 import { Badge } from "../components/ui";
 
@@ -40,7 +42,12 @@ export default function Landing() {
   const { me } = useAuth();
   const navigate = useNavigate();
   const reduced = usePrefersReducedMotion();
+  const { t, lang } = useI18n();
   const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    document.title = "TrustFarm INNOVA — Trust-gated farm intelligence";
+  }, []);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
@@ -51,7 +58,7 @@ export default function Landing() {
 
   return (
     <div className="landing">
-      <a className="skip-link" href="#landing-main">Skip to main content</a>
+      <a className="skip-link" href="#landing-main">{t("shell.skip")}</a>
       <header className={`landing-nav${scrolled ? " is-scrolled" : ""}`}>
         <Link to="/" className="brand" aria-label="TrustFarm home">
           <span className="brand-mark"><Leaf size={20} strokeWidth={2.2} /></span>
@@ -60,10 +67,11 @@ export default function Landing() {
         <nav className="landing-links" aria-label="Landing sections">
           <a href="#platform">Platform</a>
           <a href="#trust">Trust gating</a>
-          <a href="#assistant">Assistant</a>
+          <a href="#assistant">AGRO</a>
           <a href="#security">Security</a>
         </nav>
         <div className="landing-actions">
+          <AppearanceControls />
           {me ? (
             <button type="button" className="btn btn-primary btn-md" onClick={() => navigate("/app")}>
               Open workspace <ArrowRight size={15} />
@@ -79,18 +87,19 @@ export default function Landing() {
           <div className="hero-glow" aria-hidden="true" />
           <div className="hero-copy">
             <motion.p className="eyebrow-pill" {...fadeUp(reduced)}>
-              <span className="pulse-dot" aria-hidden="true" /> Trust-gated field intelligence
+              <span className="pulse-dot" aria-hidden="true" /> {t("landing.eyebrow")}
             </motion.p>
             <motion.h1 {...fadeUp(reduced, 0.05)}>
-              Field data you can act on — <em>only when it can be trusted.</em>
+              {lang === "en" ? <>Field data you can act on — <em>only when it can be trusted.</em></> : t("landing.title")}
             </motion.h1>
             <motion.p className="hero-sub" {...fadeUp(reduced, 0.1)}>
-              TrustFarm INNOVA validates every sensor reading before advice reaches your team.
-              When readings disagree, drift or go stale, the platform says so — and pauses the recommendation.
+              {lang === "en"
+                ? "TrustFarm INNOVA validates every sensor reading before advice reaches your team. When readings disagree, drift or go stale, the platform says so — and pauses the recommendation."
+                : t("landing.subtitle")}
             </motion.p>
             <motion.div className="hero-cta" {...fadeUp(reduced, 0.15)}>
               <Link to={me ? "/app" : "/login"} className="btn btn-primary btn-lg">
-                {me ? "Open your workspace" : "Sign in to your workspace"} <ArrowRight size={17} />
+                {me ? t("landing.cta") : t("auth.signIn")} <ArrowRight size={17} />
               </Link>
               <a href="#trust" className="btn btn-secondary btn-lg">See how trust gating works</a>
             </motion.div>
@@ -211,31 +220,31 @@ export default function Landing() {
         <section id="assistant" className="landing-section assistant-section">
           <div className="landing-inner assistant-layout">
             <motion.div {...fadeUp(reduced)}>
-              <p className="eyebrow">Farm assistant</p>
+              <p className="eyebrow">AGRO · {t("assistant.tagline")}</p>
               <h2>Context-aware answers, grounded in your farm — never in someone else's.</h2>
               <p className="section-lead">
-                Ask about zone trust, irrigation advice, open alerts or tasks. The assistant receives a minimised,
+                Ask AGRO about zone trust, irrigation advice, open alerts or tasks. AGRO receives a minimised,
                 tenant-isolated snapshot of the zones you are allowed to see.
               </p>
               <ul className="check-feature-list">
                 <li><CheckCircle2 size={17} aria-hidden="true" /><span><strong>Powered by Gemini through the backend.</strong> The API key stays server-side in platform secrets and is never sent to the browser.</span></li>
-                <li><CheckCircle2 size={17} aria-hidden="true" /><span><strong>Advisory-only and transparent.</strong> Answers carry uncertainty and safety notices. If the provider is unavailable or quota-limited, the assistant says so and serves a deterministic explanation.</span></li>
+                <li><CheckCircle2 size={17} aria-hidden="true" /><span><strong>Advisory-only and transparent.</strong> Answers carry uncertainty and safety notices. If the provider is unavailable or quota-limited, AGRO says so and serves a deterministic explanation.</span></li>
                 <li><CheckCircle2 size={17} aria-hidden="true" /><span><strong>Gated per organisation.</strong> Disabled by default until a platform owner approves enablement for that tenant.</span></li>
                 <li><CheckCircle2 size={17} aria-hidden="true" /><span><strong>No actuation.</strong> It cannot switch pumps, valves or any physical equipment.</span></li>
               </ul>
             </motion.div>
-            <motion.div className="assistant-preview" {...fadeUp(reduced, 0.1)} aria-label="Illustrative assistant conversation preview">
+            <motion.div className="assistant-preview" {...fadeUp(reduced, 0.1)} aria-label="Illustrative AGRO conversation preview">
               <div className="preview-head">
                 <span className="preview-avatar"><Sparkles size={16} /></span>
-                <div><strong>Farm assistant</strong><small>Illustrative preview · advisory only</small></div>
-                <Badge tone="violet">Assistant</Badge>
+                <div><strong>AGRO</strong><small>Illustrative preview · advisory only</small></div>
+                <Badge tone="violet">Advisory</Badge>
               </div>
               <div className="preview-bubble user">What should I check in the East block before irrigating?</div>
               <div className="preview-bubble assistant">
                 <p>The latest East reading is flagged <strong>Amber</strong> with a clock-skew flag, so irrigation advice is paused. Walk the block, confirm the sensor clock and probe placement, then re-check once fresh validated readings arrive.</p>
                 <span className="preview-meta">Illustrative text · not live data</span>
               </div>
-              <div className="preview-input" aria-hidden="true"><span>Ask about your zones…</span><span className="preview-send">↑</span></div>
+              <div className="preview-input" aria-hidden="true"><span>Ask AGRO about your zones…</span><span className="preview-send">↑</span></div>
             </motion.div>
           </div>
         </section>
@@ -293,7 +302,7 @@ export default function Landing() {
             <span className="brand-text"><strong>TrustFarm</strong><small>INNOVA</small></span>
           </div>
           <p>Trust-gated agriculture intelligence. Advisory only — always verify field conditions before acting.</p>
-          <Link to="/login" className="footer-link">Sign in</Link>
+          <Link to="/login" className="footer-link">{t("landing.signIn")}</Link>
         </div>
       </footer>
     </div>

@@ -66,7 +66,7 @@ export function AreaChart({
   const [active, setActive] = useState<number | null>(null);
   const W = 720, H = 260;
   const pad = { left: 44, right: 16, top: 16, bottom: 30 };
-  const n = Math.max(...series.map((s) => s.values.length), labels.length, 0);
+  const n = Math.max(labels.length, ...series.map((s) => s.values.length), 0);
   const [lo, hi] = useMemo(() => {
     if (yDomain) return yDomain;
     if (!series.length) return [0, 1];
@@ -146,23 +146,33 @@ export function AreaChart({
             </text>
           ))}
           {series.map((s, si) => {
-            let d = "";
-            let started = false;
+            // Split into contiguous runs so missing readings render as honest gaps
+            // instead of being bridged by a misleading straight line.
+            const segments: Array<Array<{ i: number; v: number }>> = [];
+            let current: Array<{ i: number; v: number }> = [];
             s.values.forEach((v, i) => {
-              if (typeof v !== "number" || !Number.isFinite(v)) { started = false; return; }
-              d += `${started ? "L" : "M"}${xAt(i).toFixed(1)},${yAt(v).toFixed(1)} `;
-              started = true;
+              if (typeof v === "number" && Number.isFinite(v)) current.push({ i, v });
+              else if (current.length) { segments.push(current); current = []; }
             });
-            if (!d) return null;
-            const areaD = `${d} L${xAt(s.values.length - 1).toFixed(1)},${H - pad.bottom} L${pad.left},${H - pad.bottom} Z`;
-            const lastIdx = s.values.reduce<number>((acc, v, i) => (typeof v === "number" ? i : acc), -1);
-            const lastV = lastIdx >= 0 ? s.values[lastIdx] : null;
+            if (current.length) segments.push(current);
+            const lastSeg = segments[segments.length - 1];
+            const last = lastSeg?.[lastSeg.length - 1];
             return (
               <g key={s.name}>
-                {si === 0 && <path d={areaD} fill={`url(#area-${id}-${si})`} />}
-                <path d={d} fill="none" stroke={s.color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-                {lastIdx >= 0 && lastV !== null && (
-                  <circle cx={xAt(lastIdx)} cy={yAt(lastV)} r="3.5" fill={s.color} stroke="var(--surface-solid)" strokeWidth="1.5" />
+                {segments.map((seg, segIdx) => {
+                  const line = seg.map((pt, i) => `${i === 0 ? "M" : "L"}${xAt(pt.i).toFixed(1)},${yAt(pt.v).toFixed(1)}`).join(" ");
+                  const area = seg.length > 1
+                    ? `${line} L${xAt(seg[seg.length - 1].i).toFixed(1)},${H - pad.bottom} L${xAt(seg[0].i).toFixed(1)},${H - pad.bottom} Z`
+                    : "";
+                  return (
+                    <g key={segIdx}>
+                      {si === 0 && area && <path d={area} fill={`url(#area-${id}-${si})`} />}
+                      <path d={line} fill="none" stroke={s.color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                    </g>
+                  );
+                })}
+                {last && (
+                  <circle cx={xAt(last.i)} cy={yAt(last.v)} r="3.5" fill={s.color} stroke="var(--surface-solid)" strokeWidth="1.5" />
                 )}
               </g>
             );

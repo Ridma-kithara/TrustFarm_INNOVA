@@ -6,6 +6,7 @@ import {
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useResource, useTheme } from "../lib/hooks";
+import { useI18n, type Lang } from "../lib/i18n";
 import { fmtDateTime, humanize, roleLabel, timeUntil } from "../lib/format";
 import type { NotificationPrefs, Organization } from "../lib/types";
 import { StatusBadge } from "../components/Bits";
@@ -35,6 +36,7 @@ export default function SettingsPage() {
   const canClose = isCustomer && me?.membership_role === "owner" && can("org.closure", "org.manage");
 
   const { theme, setTheme } = useTheme();
+  const { t, lang, setLang, locales: i18nLocales } = useI18n();
   const [contrast, setContrast] = useState<"normal" | "high">(() => {
     try { return localStorage.getItem("tf.contrast") === "high" ? "high" : "normal"; } catch { return "normal"; }
   });
@@ -59,7 +61,7 @@ export default function SettingsPage() {
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileBusy, setProfileBusy] = useState(false);
   useEffect(() => {
-    if (me) setProfile({ name: me.name || "", phone: me.phone || "", locale: me.locale || "en" });
+    if (me) setProfile({ name: me.name || "", phone: me.phone || "", locale: lang });
   }, [me]);
 
   const saveProfile = async (e: FormEvent) => {
@@ -321,20 +323,24 @@ export default function SettingsPage() {
       {/* ------------------------------ Profile ------------------------------ */}
       {activeTab === "profile" && (
         <Card>
-          <SectionHeader eyebrow="Account" title="Your profile" subtitle="Your name, phone number and display language. Your sign-in email is managed by your organisation." />
+          <SectionHeader eyebrow="Account" title={t("settings.profile")} subtitle={t("settings.profileHint")} />
           {profileError && <InlineAlert tone="danger" title="Could not save profile">{profileError}</InlineAlert>}
           <form className="form-grid" onSubmit={saveProfile}>
-            <Field label="Full name" htmlFor="pf-name" required>
+            <Field label={t("settings.fullName")} htmlFor="pf-name" required>
               <Input id="pf-name" value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} autoComplete="name" maxLength={120} />
             </Field>
-            <Field label="Sign-in email" htmlFor="pf-email" hint="Email is the account identifier and cannot be changed here.">
+            <Field label={t("settings.email")} htmlFor="pf-email" hint="Email is the account identifier and cannot be changed here.">
               <Input id="pf-email" value={me?.email || ""} disabled readOnly />
             </Field>
-            <Field label="Phone number" htmlFor="pf-phone" hint="Optional. Used for account contact only.">
+            <Field label={t("settings.phone")} htmlFor="pf-phone" hint="Optional. Used for account contact only.">
               <Input id="pf-phone" type="tel" value={profile.phone} onChange={(e) => setProfile({ ...profile, phone: e.target.value })} placeholder="+94 7X XXX XXXX" autoComplete="tel" maxLength={40} />
             </Field>
-            <Field label="Display language" htmlFor="pf-locale">
-              <Select id="pf-locale" value={profile.locale} onChange={(e) => setProfile({ ...profile, locale: e.target.value })}>
+            <Field label={t("settings.language")} htmlFor="pf-locale" hint={t("settings.languageHint")}>
+              <Select id="pf-locale" value={profile.locale} onChange={(e) => {
+                const next = e.target.value;
+                setProfile({ ...profile, locale: next });
+                if (next === "en" || next === "si") setLang(next as Lang);
+              }}>
                 {LOCALES.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
               </Select>
             </Field>
@@ -466,8 +472,8 @@ export default function SettingsPage() {
         <Card>
           <SectionHeader
             eyebrow="Display"
-            title="Appearance & accessibility"
-            subtitle="Choose how TrustFarm looks on this device. Preferences are stored locally in this browser."
+            title={`${t("settings.appearance")} & accessibility`}
+            subtitle={t("settings.appearanceHint")}
           />
           <div className="appearance-grid">
             <div className="field">
@@ -492,6 +498,27 @@ export default function SettingsPage() {
                 ))}
               </div>
               <p className="field-hint">The toggle in the top bar switches quickly between light and dark.</p>
+            </div>
+            <div className="field">
+              <span className="field-label" id="settings-lang-label">{t("settings.language")}</span>
+              <div className="theme-choices" role="radiogroup" aria-labelledby="settings-lang-label">
+                {i18nLocales.map((l) => (
+                  <button
+                    key={l.code}
+                    type="button"
+                    role="radio"
+                    aria-checked={lang === l.code}
+                    disabled={!l.ready}
+                    title={l.ready ? l.englishLabel : `${l.englishLabel} — translation in preparation`}
+                    className={`theme-choice${lang === l.code ? " is-active" : ""}`}
+                    onClick={() => { setLang(l.code); setProfile((p) => ({ ...p, locale: l.code })); }}
+                  >
+                    <strong>{l.label}</strong>
+                    <small>{l.ready ? l.englishLabel : "Coming soon"}</small>
+                  </button>
+                ))}
+              </div>
+              <p className="field-hint">{t("settings.languageHint")}</p>
             </div>
             <div className="pref-toggles">
               <Toggle
@@ -617,7 +644,7 @@ export default function SettingsPage() {
                     <div className="kv"><span className="kv-label">Name</span><span className="kv-value">{org.name}</span></div>
                     <div className="kv"><span className="kv-label">Timezone</span><span className="kv-value">{org.timezone}</span></div>
                     <div className="kv"><span className="kv-label">Country</span><span className="kv-value">{org.country || "Not set"}</span></div>
-                    <div className="kv"><span className="kv-label">Assistant</span><span className="kv-value">{org.assistant_enabled ? "Enabled by platform gate" : "Disabled (default)"}</span></div>
+                    <div className="kv"><span className="kv-label">AGRO</span><span className="kv-value">{org.assistant_enabled ? "Enabled by platform gate" : "Disabled (default)"}</span></div>
                   </div>
                 )}
                 {!canOrg && <p className="muted small">Only owners and administrators with the org.manage permission can change organisation details.</p>}

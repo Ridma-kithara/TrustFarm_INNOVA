@@ -1,6 +1,7 @@
 import type {
-  Alert, AssistantMessage, AssistantStatus, AssistantThread, AssistantThreadDetail, AssistantUsage,
-  AuditEvent, ChatMessage, ClaimResponse, Conversation, CropCycle, DeadLetter, Device, DeviceHistoryItem,
+  Alert, ChatReaction, AssistantMessage, AssistantStatus, AssistantThread, AssistantThreadDetail, AssistantUsage,
+  AuditEvent, CallSession, ChatContact, ChatMessage, ChatSearchHit, ClaimResponse, Conversation, CropCycle,
+  DeadLetter, Device, DeviceHistoryItem, IceConfig,
   EnergyDecision, Equipment, ExportJob, Farm, FleetHealth, Harvest, Invitation, Me, Member, NotificationItem,
   NotificationPrefs, OfficerZone, Organization, PlatformFarmRef, PlatformStaff, ReportOverview, ResourceLog,
   ServiceGrant, SupportTicket, Task, TaskUpdate, TrustFlag, TrustInfo, WorkOrder, Zone, ZoneProfile,
@@ -11,7 +12,6 @@ export const API_BASE = (import.meta.env.VITE_API_URL ?? "/api").replace(/\/$/, 
 const V1 = `${API_BASE}/v1`;
 
 const TOKEN_KEY = "tf.token";
-const REFRESH_KEY = "tf.refresh";
 const ORG_KEY = "tf.org";
 
 export class ApiError extends Error {
@@ -32,9 +32,10 @@ type Json = Record<string, unknown>;
 export function getToken(): string | null {
   try { return localStorage.getItem(TOKEN_KEY); } catch { return null; }
 }
-export function getRefreshToken(): string | null {
-  try { return localStorage.getItem(REFRESH_KEY); } catch { return null; }
-}
+/* Refresh tokens live in an HttpOnly SameSite=Lax cookie (`tf_refresh`) set by the
+   backend. They are intentionally never written to localStorage or included in
+   frontend request bodies, so script injection cannot exfiltrate long-lived
+   sessions. Access tokens stay short-lived and are sent as Bearer headers. */
 export function getOrgHeader(): string | null {
   try { return localStorage.getItem(ORG_KEY); } catch { return null; }
 }
@@ -44,14 +45,13 @@ export function setOrgHeader(orgId: number | string | null): void {
     else localStorage.setItem(ORG_KEY, String(orgId));
   } catch { /* storage unavailable */ }
 }
-function setTokens(token: string | null, refresh: string | null): void {
+function setToken(token: string | null): void {
   try {
     if (token) localStorage.setItem(TOKEN_KEY, token); else localStorage.removeItem(TOKEN_KEY);
-    if (refresh) localStorage.setItem(REFRESH_KEY, refresh); else localStorage.removeItem(REFRESH_KEY);
   } catch { /* storage unavailable */ }
 }
 export function clearSession(): void {
-  setTokens(null, null);
+  setToken(null);
   setOrgHeader(null);
 }
 export function hasToken(): boolean {
@@ -92,19 +92,17 @@ let refreshing: Promise<boolean> | null = null;
 
 async function tryRefresh(): Promise<boolean> {
   if (refreshing) return refreshing;
-  const raw = getRefreshToken();
-  if (!raw) return false;
   refreshing = (async () => {
     try {
       const res = await fetch(`${V1}/auth/refresh`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refresh_token: raw }),
+        credentials: "include",
+        headers: { Accept: "application/json" },
       });
       if (!res.ok) return false;
-      const data = (await res.json()) as { token?: string; refresh_token?: string; active_org_id?: number };
+      const data = (await res.json()) as { token?: string; active_org_id?: number };
       if (!data.token) return false;
-      setTokens(data.token, data.refresh_token || raw);
+      setToken(data.token);
       if (data.active_org_id) setOrgHeader(data.active_org_id);
       return true;
     } catch {
@@ -156,15 +154,20 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const init: RequestInit = {
     method,
     headers,
+    credentials: "include",
     body: opts.body === undefined ? undefined : (opts.body instanceof FormData ? opts.body : JSON.stringify(opts.body)),
   };
   let res = await fetch(`${V1}${path}${buildQuery(opts.query)}`, init);
   if (res.status === 401 && !opts.skipRefresh && !path.startsWith("/auth/login") && !path.startsWith("/auth/refresh")) {
     const ok = await tryRefresh();
     if (ok) {
-      res = await fetch(`${V1}${path}${buildQuery(opts.query)}`, { ...init, headers: authHeaders({
-        ...(opts.body !== undefined && !(opts.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
-      }) });
+      res = await fetch(`${V1}${path}${buildQuery(opts.query)}`, {
+        ...init,
+        credentials: "include",
+        headers: authHeaders({
+          ...(opts.body !== undefined && !(opts.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
+        }),
+      });
     }
   }
   if (res.status === 401 && !path.startsWith("/auth/login") && !path.startsWith("/auth/refresh")) {
@@ -194,7 +197,7 @@ export type LoginResult = {
 };
 
 function persistLogin(result: LoginResult): void {
-  setTokens(result.token, result.refresh_token);
+  setToken(result.token);
   if (result.active_org_id) setOrgHeader(result.active_org_id);
 }
 
@@ -210,8 +213,9 @@ export const authApi = {
   },
   async logout(allSessions = false): Promise<void> {
     try {
-      await post("/auth/logout", { refresh_token: getRefreshToken(), all_sessions: allSessions }, { skipRefresh: true });
-    } catch { /* logout is best-effort */ }
+      // The refresh cookie is revoked server-side (logout reads the HttpOnly cookie).
+      await post("/auth/logout", { all_sessions: allSessions }, { skipRefresh: true });
+    } catch { /* logout is best-effort locally; cookie is cleared by the response when reachable */ }
     clearSession();
   },
   async refresh(): Promise<boolean> { return tryRefresh(); },
@@ -282,7 +286,7 @@ export const api = {
     post<ExportJob>("/exports", body),
   async downloadExport(job: ExportJob): Promise<void> {
     const filename = `trustfarm-${job.scope && typeof job.scope.type === "string" ? job.scope.type : "export"}-${job.id}.${job.format}`;
-    const res = await fetch(`${V1}/exports/${job.id}/download`, { headers: authHeaders() });
+    const res = await fetch(`${V1}/exports/${job.id}/download`, { headers: authHeaders(), credentials: "include" });
     if (!res.ok) throw await parseError(res);
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
@@ -365,19 +369,87 @@ export const api = {
   resourceLogs: () => get<ResourceLog[]>("/resource-logs"),
   createResourceLog: (body: Record<string, unknown>) => post<ResourceLog>("/resource-logs", body),
 
-  conversations: () => get<Conversation[]>("/conversations"),
+  conversations: (params?: { archived?: boolean; q?: string }) => get<Conversation[]>("/conversations", params),
   conversation: (id: number) => get<Conversation>(`/conversations/${id}`),
-  messages: (id: number) => get<ChatMessage[]>(`/conversations/${id}/messages`),
-  createConversation: (body: { type: string; name?: string; farm_id?: number; participant_user_ids: number[] }) =>
+  createConversation: (body: { type: string; name?: string; description?: string; farm_id?: number; participant_user_ids: number[] }) =>
     post<Conversation>("/conversations", body),
-  sendMessage: (id: number, body: { body: string; reply_to_id?: number }) => post<ChatMessage>(`/conversations/${id}/messages`, body),
-  markConversationRead: (id: number) => post<{ ok: boolean }>(`/conversations/${id}/read`, {}),
-  deleteMessage: (conversationId: number, messageId: number) => del<{ ok: boolean }>(`/conversations/${conversationId}/messages/${messageId}`),
+  updateConversation: (id: number, body: { name?: string; description?: string; avatar_color?: string }) =>
+    patch<Conversation>(`/conversations/${id}`, body),
+  addParticipant: (id: number, userId: number) => post<Conversation>(`/conversations/${id}/participants`, { user_id: userId }),
+  removeParticipant: (id: number, userId: number) => del<{ ok: boolean }>(`/conversations/${id}/participants/${userId}`),
+  setConversationState: (id: number, body: { muted?: boolean; pinned?: boolean; archived?: boolean }) =>
+    put<Conversation>(`/conversations/${id}/state`, body),
+  chatContacts: () => get<ChatContact[]>("/chat/contacts"),
+  messages: (id: number, params?: { limit?: number; before_id?: number; after_id?: number; q?: string }) =>
+    get<ChatMessage[]>(`/conversations/${id}/messages`, params),
+  sendMessage: (id: number, body: { body: string; reply_to_id?: number; client_msg_id?: string }) =>
+    post<ChatMessage>(`/conversations/${id}/messages`, body),
+  editMessage: (conversationId: number, messageId: number, body: string) =>
+    patch<ChatMessage>(`/conversations/${conversationId}/messages/${messageId}`, { body }),
+  markConversationRead: (id: number, lastMessageId?: number) =>
+    post<{ ok: boolean; last_read_message_id: number }>(`/conversations/${id}/read`,
+      lastMessageId !== undefined ? { last_message_id: lastMessageId } : {}),
+  deleteMessage: (conversationId: number, messageId: number) =>
+    del<{ ok: boolean; message: ChatMessage }>(`/conversations/${conversationId}/messages/${messageId}`),
+  toggleReaction: (conversationId: number, messageId: number, emoji: string) =>
+    post<{ message_id: number; added: boolean; reactions: ChatReaction[] }>(
+      `/conversations/${conversationId}/messages/${messageId}/reactions`, { emoji }),
+  toggleStar: (conversationId: number, messageId: number) =>
+    post<{ message_id: number; starred: boolean }>(`/conversations/${conversationId}/messages/${messageId}/star`, {}),
+  togglePin: (conversationId: number, messageId: number) =>
+    post<{ message_id: number; pinned: boolean }>(`/conversations/${conversationId}/messages/${messageId}/pin`, {}),
+  conversationPins: (conversationId: number) => get<ChatMessage[]>(`/conversations/${conversationId}/pins`),
+  forwardMessage: (conversationId: number, messageId: number, conversationIds: number[]) =>
+    post<{ ok: boolean; created: Array<{ conversation_id: number; message: ChatMessage }> }>(
+      `/conversations/${conversationId}/messages/${messageId}/forward`, { conversation_ids: conversationIds }),
+  searchMessages: (q: string, limit = 30) => get<ChatSearchHit[]>("/chat/search", { q, limit }),
+  starredMessages: () => get<ChatSearchHit[]>("/chat/starred"),
+  async uploadAttachment(
+    conversationId: number,
+    file: Blob,
+    opts: { filename: string; kind: "image" | "file" | "voice" | "video"; caption?: string; durationMs?: number;
+            replyToId?: number; clientMsgId?: string; contentType?: string },
+  ): Promise<ChatMessage> {
+    // Raw binary upload with metadata in the query string: avoids multipart parsing and
+    // keeps bytes under our own fetch/refresh path.
+    const qs = buildQuery({
+      filename: opts.filename, kind: opts.kind, caption: opts.caption || undefined,
+      duration_ms: opts.durationMs, reply_to_id: opts.replyToId, client_msg_id: opts.clientMsgId,
+    });
+    const send = async () => fetch(`${V1}/conversations/${conversationId}/attachments${qs}`, {
+      method: "POST",
+      credentials: "include",
+      headers: authHeaders({ "Content-Type": opts.contentType || file.type || "application/octet-stream" }),
+      body: file,
+    });
+    let res = await send();
+    if (res.status === 401 && await tryRefresh()) res = await send();
+    if (!res.ok) throw await parseError(res);
+    return (await res.json()) as ChatMessage;
+  },
+  async fetchAttachmentBlob(attachmentId: number): Promise<Blob> {
+    const send = async () => fetch(`${V1}/attachments/${attachmentId}`, {
+      credentials: "include", headers: authHeaders({ Accept: "*/*" }),
+    });
+    let res = await send();
+    if (res.status === 401 && await tryRefresh()) res = await send();
+    if (!res.ok) throw await parseError(res);
+    return res.blob();
+  },
+  iceConfig: () => get<IceConfig>("/chat/ice-config"),
+  startCall: (conversationId: number, kind: "audio" | "video") =>
+    post<CallSession>(`/conversations/${conversationId}/calls`, { kind }),
+  getCall: (callId: number) => get<CallSession>(`/calls/${callId}`),
+  conversationCalls: (conversationId: number) => get<CallSession[]>(`/conversations/${conversationId}/calls`),
+  acceptCall: (callId: number) => post<CallSession>(`/calls/${callId}/accept`, {}),
+  declineCall: (callId: number) => post<CallSession>(`/calls/${callId}/decline`, {}),
+  endCall: (callId: number) => post<CallSession>(`/calls/${callId}/end`, {}),
 
   assistantStatus: () => get<AssistantStatus>("/assistant/status"),
   assistantModels: () => get<{ provider: string; configured: boolean; configured_model: string | null; available_models: string[]; discovered: boolean; note: string }>("/assistant/models"),
   assistantUsage: () => get<{ user: AssistantUsage; org: AssistantUsage; limits: Record<string, number>; recent?: Array<Record<string, unknown>> }>("/assistant/usage"),
-  assistantThreads: () => get<AssistantThread[]>("/assistant/threads"),
+  assistantThreads: (q?: string) => get<AssistantThread[]>("/assistant/threads", q ? { q } : undefined),
+  renameAssistantThread: (id: number, title: string) => patch<AssistantThread>(`/assistant/threads/${id}`, { title }),
   createAssistantThread: (body: { title?: string; farm_ids?: number[]; zone_ids?: number[] }) => post<AssistantThread>("/assistant/threads", body),
   assistantThread: (id: number) => get<AssistantThreadDetail>(`/assistant/threads/${id}`),
   assistantMessages: (id: number) => get<AssistantMessage[]>(`/assistant/threads/${id}/messages`),
@@ -404,6 +476,7 @@ export const api = {
   ): Promise<void> {
     let res = await fetch(`${V1}/assistant/threads/${threadId}/messages/stream`, {
       method: "POST",
+      credentials: "include",
       headers: authHeaders({ "Content-Type": "application/json", Accept: "text/event-stream" }),
       body: JSON.stringify({ content }),
       signal,
@@ -413,6 +486,7 @@ export const api = {
       if (refreshed) {
         res = await fetch(`${V1}/assistant/threads/${threadId}/messages/stream`, {
           method: "POST",
+          credentials: "include",
           headers: authHeaders({ "Content-Type": "application/json", Accept: "text/event-stream" }),
           body: JSON.stringify({ content }),
           signal,
@@ -456,4 +530,4 @@ export const api = {
   },
 };
 
-export type { Alert, AssistantMessage, AssistantStatus, AssistantThread, AssistantThreadDetail, AssistantUsage, AuditEvent, ChatMessage, ClaimResponse, Conversation, CropCycle, DeadLetter, Device, DeviceHistoryItem, EnergyDecision, Equipment, ExportJob, Farm, FleetHealth, Harvest, Invitation, Me, Member, NotificationItem, NotificationPrefs, OfficerZone, Organization, ReportOverview, ResourceLog, ServiceGrant, SupportTicket, Task, TaskUpdate, TrustFlag, TrustInfo, WorkOrder, Zone, ZoneProfile, ZoneReading, ZoneStatus };
+export type { Alert, ChatReaction, AssistantMessage, AssistantStatus, AssistantThread, AssistantThreadDetail, AssistantUsage, AuditEvent, ChatMessage, ClaimResponse, Conversation, CropCycle, DeadLetter, Device, DeviceHistoryItem, EnergyDecision, Equipment, ExportJob, Farm, FleetHealth, Harvest, Invitation, Me, Member, NotificationItem, NotificationPrefs, OfficerZone, Organization, ReportOverview, ResourceLog, ServiceGrant, SupportTicket, Task, TaskUpdate, TrustFlag, TrustInfo, WorkOrder, Zone, ZoneProfile, ZoneReading, ZoneStatus };

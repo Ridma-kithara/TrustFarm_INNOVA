@@ -243,7 +243,7 @@ export function CustomerOverview() {
                   {can("assistant.use", "assistant.use_limited") && (
                     <button type="button" className="quick-link" onClick={() => navigate("/app/assistant")}>
                       <span className="quick-icon violet"><Sparkles size={17} /></span>
-                      <span><strong>Farm assistant</strong><small>Advisory-only answers from your live zone data</small></span>
+                      <span><strong>AGRO</strong><small>Advisory-only answers from your live zone data</small></span>
                       <ArrowRight size={15} aria-hidden="true" />
                     </button>
                   )}
