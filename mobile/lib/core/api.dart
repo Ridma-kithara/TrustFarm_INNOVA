@@ -258,6 +258,112 @@ class TrustFarmApi {
     );
   }
 
+  Future<void> acknowledgeAlert(int id) async {
+    await _send('POST', '/alerts/$id/acknowledge', body: const {});
+  }
+
+  Future<void> resolveAlert(int id, {String? resolutionNote}) async {
+    await _send('POST', '/alerts/$id/resolve', body: {
+      if (resolutionNote != null && resolutionNote.trim().isNotEmpty)
+        'resolution_note': resolutionNote.trim(),
+    });
+  }
+
+  Future<Fetched<List<ChatConversation>>> conversations() async {
+    final fetched = await _getCached('/conversations');
+    final list = fetched.data is List ? fetched.data as List : const [];
+    return Fetched(
+      data: list
+          .whereType<Map<String, dynamic>>()
+          .map(ChatConversation.fromJson)
+          .toList(),
+      offline: fetched.offline,
+      cachedAt: fetched.cachedAt,
+    );
+  }
+
+  Future<List<ChatMessage>> messages(int conversationId,
+      {int limit = 50}) async {
+    final fetched = await _getCached(
+        '/conversations/$conversationId/messages?limit=$limit');
+    final list = fetched.data is List ? fetched.data as List : const [];
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(ChatMessage.fromJson)
+        .toList();
+  }
+
+  Future<ChatMessage> sendMessage(int conversationId, String body,
+      {String? clientMessageId}) async {
+    final response = await _send(
+      'POST',
+      '/conversations/$conversationId/messages',
+      body: {
+        'body': body,
+        if (clientMessageId != null) 'client_msg_id': clientMessageId,
+      },
+    );
+    return ChatMessage.fromJson(_asMap(response));
+  }
+
+  Future<void> markConversationRead(int conversationId,
+      {int? lastMessageId}) async {
+    await _send('POST', '/conversations/$conversationId/read', body: {
+      if (lastMessageId != null) 'last_message_id': lastMessageId,
+    });
+  }
+
+  Future<Fetched<List<AssistantThread>>> assistantThreads() async {
+    final fetched = await _getCached('/assistant/threads');
+    final list = fetched.data is List ? fetched.data as List : const [];
+    return Fetched(
+      data: list
+          .whereType<Map<String, dynamic>>()
+          .map(AssistantThread.fromJson)
+          .toList(),
+      offline: fetched.offline,
+      cachedAt: fetched.cachedAt,
+    );
+  }
+
+  Future<AssistantThread> createAssistantThread(
+      {String? title, List<int> farmIds = const [], List<int> zoneIds = const []}) async {
+    final response = await _send('POST', '/assistant/threads', body: {
+      if (title != null && title.trim().isNotEmpty) 'title': title.trim(),
+      'farm_ids': farmIds,
+      'zone_ids': zoneIds,
+    });
+    return AssistantThread.fromJson(_asMap(response));
+  }
+
+  Future<List<AssistantMessage>> assistantMessages(int threadId) async {
+    final fetched =
+        await _getCached('/assistant/threads/$threadId/messages?limit=100');
+    final list = fetched.data is List ? fetched.data as List : const [];
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(AssistantMessage.fromJson)
+        .toList();
+  }
+
+  Future<AssistantMessage> sendAssistantMessage(
+      int threadId, String content) async {
+    final response = await _send(
+      'POST',
+      '/assistant/threads/$threadId/messages',
+      body: {'content': content.trim()},
+    );
+    final map = _asMap(response);
+    final reply = map['assistant_message'];
+    if (reply is Map<String, dynamic>) {
+      return AssistantMessage.fromJson({
+        ...reply,
+        if (reply['created_at'] == null) 'created_at': map['created_at'],
+      });
+    }
+    throw const ApiFailure('AGRO returned an unexpected response.');
+  }
+
   Future<bool> health() async {
     try {
       final response = await _client

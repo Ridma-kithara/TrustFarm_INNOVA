@@ -291,7 +291,7 @@ class _BrandMark extends StatelessWidget {
                   color: TfColors.mint.withValues(alpha: 0.3), blurRadius: 22)
             ],
           ),
-          child: const Icon(Icons.eco_rounded, color: TfColors.ink, size: 22),
+          child: Icon(Icons.eco_rounded, color: TfColors.ink, size: 22),
         ),
         const SizedBox(width: 12),
         Column(
@@ -433,10 +433,9 @@ class _LoginCard extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            const Color(0xF20B1918),
-            const Color(0xE6081312),
-          ],
+          colors: TfColors.isLight
+              ? const [Color(0xF7FFFFFF), Color(0xF0F4F8F1)]
+              : const [Color(0xF20B1918), Color(0xE6081312)],
         ),
         border: Border.all(color: TfColors.lineStrong),
         boxShadow: const [
@@ -467,7 +466,7 @@ class _LoginCard extends StatelessWidget {
                         border: Border.all(
                             color: TfColors.mint.withValues(alpha: 0.25)),
                       ),
-                      child: const Icon(Icons.lock_outline_rounded,
+                      child: Icon(Icons.lock_outline_rounded,
                           size: 15, color: TfColors.mint),
                     ),
                     const Spacer(),
@@ -507,7 +506,7 @@ class _LoginCard extends StatelessWidget {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.error_outline_rounded,
+                        Icon(Icons.error_outline_rounded,
                             color: TfColors.red, size: 16),
                         const SizedBox(width: 8),
                         Expanded(
@@ -553,7 +552,7 @@ class _LoginCard extends StatelessWidget {
                   style: TfType.body(14, color: TfColors.text),
                   decoration: InputDecoration(
                     hintText: 'Your password',
-                    prefixIcon: const Icon(Icons.key_outlined, size: 18),
+                    prefixIcon: Icon(Icons.key_outlined, size: 18),
                     suffixIcon: IconButton(
                       tooltip: obscure ? 'Show password' : 'Hide password',
                       onPressed: onToggleObscure,
@@ -596,7 +595,7 @@ class _LoginCard extends StatelessWidget {
                 const SizedBox(height: 18),
                 Row(
                   children: [
-                    const Icon(Icons.security_rounded,
+                    Icon(Icons.security_rounded,
                         size: 12, color: TfColors.textMuted),
                     const SizedBox(width: 6),
                     Expanded(

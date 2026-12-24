@@ -74,10 +74,10 @@ class GlassPanel extends StatelessWidget {
 
 class Kicker extends StatelessWidget {
   const Kicker(this.text,
-      {super.key, this.color = TfColors.textMuted, this.dotColor});
+      {super.key, this.color, this.dotColor});
 
   final String text;
-  final Color color;
+  final Color? color;
   final Color? dotColor;
 
   @override
@@ -99,7 +99,7 @@ class Kicker extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        Text(text.toUpperCase(), style: TfType.label(color: color)),
+        Text(text.toUpperCase(), style: TfType.label(color: color ?? TfColors.textMuted)),
       ],
     );
   }
@@ -117,11 +117,11 @@ class GradientHeadline extends StatelessWidget {
   Widget build(BuildContext context) {
     return ShaderMask(
       blendMode: BlendMode.srcIn,
-      shaderCallback: (bounds) => const LinearGradient(
+      shaderCallback: (bounds) => LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [TfColors.text, Color(0xFFD8FFF0), Color(0xFF9FE9C8)],
-        stops: [0, 0.55, 1],
+        colors: [TfColors.text, const Color(0xFFD8FFF0), const Color(0xFF9FE9C8)],
+        stops: const [0, 0.55, 1],
       ).createShader(bounds),
       child: Text(text, style: TfType.display(size), textAlign: textAlign),
     );
@@ -167,8 +167,12 @@ class _TfButtonState extends State<TfButton> {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: enabled
-                    ? const [Color(0xFF55EFA9), Color(0xFF25C987)]
-                    : const [Color(0xFF2A4A3D), Color(0xFF223B33)],
+                    ? (TfColors.isLight
+                        ? const [Color(0xFF1A9C64), Color(0xFF0B6F46)]
+                        : const [Color(0xFF55EFA9), Color(0xFF25C987)])
+                    : (TfColors.isLight
+                        ? const [Color(0xFFA7BDB2), Color(0xFF98B0A5)]
+                        : const [Color(0xFF2A4A3D), Color(0xFF223B33)]),
               ),
         color: widget.secondary
             ? TfColors.surfaceHigh.withValues(alpha: 0.8)
@@ -193,7 +197,7 @@ class _TfButtonState extends State<TfButton> {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           if (widget.busy)
-            const SizedBox(
+            SizedBox(
               width: 17,
               height: 17,
               child: CircularProgressIndicator(
@@ -202,12 +206,16 @@ class _TfButtonState extends State<TfButton> {
           else if (widget.icon != null)
             Icon(widget.icon,
                 size: 18,
-                color: widget.secondary ? TfColors.text : TfColors.ink),
+                color: widget.secondary
+                    ? TfColors.text
+                    : (TfColors.isLight ? Colors.white : TfColors.ink)),
           if (widget.busy || widget.icon != null) const SizedBox(width: 10),
           Text(
             widget.label,
             style: TfType.body(14.5,
-                    color: widget.secondary ? TfColors.text : TfColors.ink,
+                    color: widget.secondary
+                        ? TfColors.text
+                        : (TfColors.isLight ? Colors.white : TfColors.ink),
                     weight: FontWeight.w700)
                 .copyWith(letterSpacing: 0.1),
           ),

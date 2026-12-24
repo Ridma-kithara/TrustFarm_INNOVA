@@ -166,7 +166,9 @@ class TrendChart extends StatelessWidget {
           ),
           lineTouchData: LineTouchData(
             touchTooltipData: LineTouchTooltipData(
-              getTooltipColor: (spot) => const Color(0xF20B1718),
+              getTooltipColor: (spot) => TfColors.isLight
+                  ? const Color(0xF7FFFFFF)
+                  : const Color(0xF20B1718),
               tooltipBorder: BorderSide(color: TfColors.lineStrong),
               tooltipRoundedRadius: 10,
               tooltipPadding:

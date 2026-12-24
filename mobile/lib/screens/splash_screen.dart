@@ -115,12 +115,18 @@ class _SplashScreenState extends State<SplashScreen>
                               ShaderMask(
                                 blendMode: BlendMode.srcIn,
                                 shaderCallback: (bounds) =>
-                                    const LinearGradient(
-                                  colors: [
-                                    Color(0xFFFFFFFF),
-                                    Color(0xFFB8FFE2),
-                                    Color(0xFF62E4AC)
-                                  ],
+                                    LinearGradient(
+                                  colors: TfColors.isLight
+                                      ? const [
+                                          Color(0xFF0A5F3B),
+                                          Color(0xFF0F8F5A),
+                                          Color(0xFF146A85),
+                                        ]
+                                      : const [
+                                          Color(0xFFFFFFFF),
+                                          Color(0xFFB8FFE2),
+                                          Color(0xFF62E4AC),
+                                        ],
                                   begin: Alignment.topLeft,
                                   end: Alignment.bottomRight,
                                 ).createShader(bounds),
@@ -159,7 +165,7 @@ class _SplashScreenState extends State<SplashScreen>
                           widthFactor: _loader.value,
                           child: Container(
                             decoration: BoxDecoration(
-                              gradient: const LinearGradient(colors: [
+                              gradient: LinearGradient(colors: [
                                 Colors.transparent,
                                 TfColors.mint,
                                 TfColors.cyan

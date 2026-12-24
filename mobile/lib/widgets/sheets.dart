@@ -160,7 +160,7 @@ Future<void> showHotspotSheet(BuildContext context, Hotspot3D hotspot) {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.info_outline_rounded,
+              Icon(Icons.info_outline_rounded,
                   size: 15, color: TfColors.textMuted),
               const SizedBox(width: 9),
               Expanded(
@@ -295,6 +295,9 @@ Future<void> showAlertDetail(BuildContext context, AlertInfo alert) {
       : alert.severity == 'warning' || alert.severity == 'medium'
           ? TfColors.amber
           : TfColors.cyan;
+  var acknowledged = alert.acknowledged;
+  var busy = false;
+  String? error;
   return _showSheet(
     context: context,
     eyebrow: 'FARM ALERT',
@@ -315,58 +318,153 @@ Future<void> showAlertDetail(BuildContext context, AlertInfo alert) {
         size: 21,
       ),
     ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        AlertSeverityBadge(severity: alert.severity),
-        const SizedBox(height: 14),
-        Text(alert.message, style: TfType.title(17).copyWith(height: 1.35)),
-        const SizedBox(height: 16),
-        _MetricGrid(metrics: [
-          SheetMetric(
-              'Zone',
-              zone?.displayName ??
-                  (alert.zoneId == null
-                      ? 'Farm-wide'
-                      : 'Zone ${alert.zoneId}')),
-          SheetMetric('Raised', formatDateTime(alert.ts)),
-          SheetMetric('Age', timeAgo(alert.ts)),
-          SheetMetric(
-              'Server state', alert.acknowledged ? 'Acknowledged' : 'Open'),
-        ]),
-        const SizedBox(height: 16),
-        Container(
-          padding: const EdgeInsets.all(13),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.06),
-            borderRadius: BorderRadius.circular(TfRadius.sm),
-            border: Border.all(color: color.withValues(alpha: 0.2)),
-          ),
-          child: Text(
-            alert.acknowledged
-                ? 'This alert has been acknowledged by the farm team. The reading, trust status and '
-                    'recommendation on the dashboard remain the live source of truth.'
-                : 'This alert is still open on the server. Acknowledge it through the farm operator '
-                    'console; this mobile build is read-only for alerts to preserve the existing API contract.',
-            style: TfType.body(11.5, color: TfColors.textDim)
-                .copyWith(height: 1.55),
-          ),
-        ),
-        const SizedBox(height: 14),
-        Row(
+    child: StatefulBuilder(
+      builder: (context, setSheetState) {
+        Future<void> acknowledge() async {
+          if (busy) return;
+          setSheetState(() {
+            busy = true;
+            error = null;
+          });
+          final ok = await controller.acknowledgeAlert(alert);
+          if (!context.mounted) return;
+          setSheetState(() {
+            busy = false;
+            acknowledged = acknowledged || ok;
+            if (!ok) error = controller.error ?? 'Could not acknowledge alert.';
+          });
+          if (ok && context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Alert acknowledged')),
+            );
+          }
+        }
+
+        Future<void> resolve() async {
+          if (busy) return;
+          setSheetState(() {
+            busy = true;
+            error = null;
+          });
+          final ok = await controller.resolveAlert(alert);
+          if (!context.mounted) return;
+          if (ok) {
+            Navigator.of(context).pop();
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Alert resolved')),
+            );
+          } else {
+            setSheetState(() {
+              busy = false;
+              error = controller.error ?? 'Could not resolve alert.';
+            });
+          }
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(Icons.notifications_active_outlined,
-                size: 14, color: TfColors.textMuted),
-            const SizedBox(width: 7),
-            Expanded(
+            AlertSeverityBadge(severity: alert.severity),
+            const SizedBox(height: 14),
+            Text(alert.message, style: TfType.title(17).copyWith(height: 1.35)),
+            const SizedBox(height: 16),
+            _MetricGrid(metrics: [
+              SheetMetric(
+                  'Zone',
+                  zone?.displayName ??
+                      (alert.zoneId == null
+                          ? 'Farm-wide'
+                          : 'Zone ${alert.zoneId}')),
+              SheetMetric('Raised', formatDateTime(alert.ts)),
+              SheetMetric('Age', timeAgo(alert.ts)),
+              SheetMetric('Server state', acknowledged ? 'Acknowledged' : 'Open'),
+            ]),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(13),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(TfRadius.sm),
+                border: Border.all(color: color.withValues(alpha: 0.2)),
+              ),
               child: Text(
-                'New critical alerts also surface as an in-app banner while TrustFarm is open.',
-                style: TfType.body(10.5, color: TfColors.textMuted),
+                acknowledged
+                    ? 'This alert is acknowledged on the server and remains in the audit trail. '
+                        'The reading, trust status and recommendation stay the live source of truth.'
+                    : 'This alert is open. Acknowledge it to confirm the farm team has seen it, or '
+                        'resolve it once the field issue has been dealt with.',
+                style: TfType.body(11.5, color: TfColors.textDim)
+                    .copyWith(height: 1.55),
               ),
             ),
+            if (error != null) ...[
+              const SizedBox(height: 10),
+              Text(error!,
+                  style: TfType.body(11, color: TfColors.red)
+                      .copyWith(height: 1.4)),
+            ],
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 9,
+              runSpacing: 9,
+              children: [
+                if (!acknowledged)
+                  FilledButton.icon(
+                    onPressed: busy ? null : acknowledge,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: TfColors.mint,
+                      foregroundColor:
+                          TfColors.isLight ? Colors.white : TfColors.ink,
+                      minimumSize: const Size(0, 42),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                    ),
+                    icon: busy
+                        ? SizedBox(
+                            width: 13,
+                            height: 13,
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: TfColors.isLight
+                                    ? Colors.white
+                                    : TfColors.ink),
+                          )
+                        : const Icon(Icons.done_all_rounded, size: 16),
+                    label: const Text('Acknowledge alert',
+                        style: TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.w700)),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: busy ? null : resolve,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: TfColors.text,
+                    side: BorderSide(color: TfColors.lineStrong),
+                    minimumSize: const Size(0, 42),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                  ),
+                  icon: const Icon(Icons.task_alt_rounded, size: 16),
+                  label: const Text('Resolve alert',
+                      style: TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.w600)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Icon(Icons.notifications_active_outlined,
+                    size: 14, color: TfColors.textMuted),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    'New critical alerts also surface as an in-app banner while TrustFarm is open.',
+                    style: TfType.body(10.5, color: TfColors.textMuted),
+                  ),
+                ),
+              ],
+            ),
           ],
-        ),
-      ],
+        );
+      },
     ),
   );
 }
@@ -384,7 +482,7 @@ Future<void> showAboutSheet(BuildContext context) {
             colors: [Color(0xFF5CF0AF), Color(0xFF179567)]),
         borderRadius: BorderRadius.circular(13),
       ),
-      child: const Icon(Icons.eco_rounded, color: TfColors.ink, size: 21),
+      child: Icon(Icons.eco_rounded, color: TfColors.ink, size: 21),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -566,7 +664,9 @@ Future<void> _showSheet({
               maxHeight: MediaQuery.sizeOf(context).height * 0.86),
           margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
           decoration: BoxDecoration(
-            color: const Color(0xF50A1615),
+            color: TfColors.isLight
+                ? const Color(0xFAFFFFFF)
+                : const Color(0xF50A1615),
             borderRadius: BorderRadius.circular(TfRadius.xl),
             border: Border.all(color: TfColors.lineStrong),
             boxShadow: const [
@@ -612,7 +712,7 @@ Future<void> _showSheet({
                           IconButton(
                             tooltip: 'Close',
                             onPressed: () => Navigator.of(context).pop(),
-                            icon: const Icon(Icons.close_rounded,
+                            icon: Icon(Icons.close_rounded,
                                 size: 19, color: TfColors.textMuted),
                           ),
                         ],

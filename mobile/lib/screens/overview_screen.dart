@@ -257,7 +257,7 @@ class _SceneHero extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Kicker('Live digital twin',
+                          Kicker('Live digital twin',
                               dotColor: TfColors.mint),
                           const SizedBox(height: 5),
                           Text(
@@ -375,10 +375,12 @@ class _AdvisoryPanel extends StatelessWidget {
     return GlassPanel(
       padding: const EdgeInsets.all(20),
       radius: TfRadius.lg,
-      gradient: const LinearGradient(
+      gradient: LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [Color(0xFF122B25), Color(0xFF0A1717)],
+        colors: TfColors.isLight
+            ? const [Color(0xFFFFFFFF), Color(0xFFF0F6F0)]
+            : const [Color(0xFF122B25), Color(0xFF0A1717)],
       ),
       borderColor: color.withValues(alpha: 0.2),
       child: Column(
@@ -474,7 +476,7 @@ class _AdvisoryPanel extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
               onPressed: () => showTrustReport(context),
-              icon: const Icon(Icons.shield_outlined, size: 15),
+              icon: Icon(Icons.shield_outlined, size: 15),
               label: const Text('Why this advice?',
                   style:
                       TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
@@ -541,7 +543,7 @@ class _EnergyPanel extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                   child: Kicker('Farm energy', dotColor: TfColors.gold)),
               StatusPill(
                   label: energyModeLabel(energy.mode).toUpperCase(),
@@ -598,7 +600,7 @@ class _EnergyPanel extends StatelessWidget {
           const SizedBox(height: 8),
           Row(
             children: [
-              const Icon(Icons.settings_remote_outlined,
+              Icon(Icons.settings_remote_outlined,
                   size: 12, color: TfColors.textMuted),
               const SizedBox(width: 5),
               Text('Monitored · manual control',
@@ -1122,7 +1124,7 @@ class _NoAlerts extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(Icons.check_circle_outline_rounded,
+          Icon(Icons.check_circle_outline_rounded,
               size: 19, color: TfColors.green),
           const SizedBox(width: 10),
           Expanded(

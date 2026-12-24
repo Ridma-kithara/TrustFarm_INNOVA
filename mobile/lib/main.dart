@@ -15,7 +15,7 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
+    SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.light,
       statusBarBrightness: Brightness.dark,
@@ -33,12 +33,26 @@ class TrustFarmApp extends StatefulWidget {
   State<TrustFarmApp> createState() => _TrustFarmAppState();
 }
 
-class _TrustFarmAppState extends State<TrustFarmApp> {
+class _TrustFarmAppState extends State<TrustFarmApp>
+    with WidgetsBindingObserver {
   late final TrustFarmApi _api = TrustFarmApi();
   late final AppController _controller = AppController(api: _api);
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    // "System" appearance follows live OS brightness changes without a restart.
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller.dispose();
     super.dispose();
   }
@@ -47,12 +61,32 @@ class _TrustFarmAppState extends State<TrustFarmApp> {
   Widget build(BuildContext context) {
     return AppScope(
       controller: _controller,
-      child: MaterialApp(
-        title: 'TrustFarm',
-        debugShowCheckedModeBanner: false,
-        theme: buildTrustFarmTheme(),
-        scrollBehavior: const _AppScrollBehavior(),
-        home: _RootGate(controller: _controller),
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final platformBrightness =
+              View.of(context).platformDispatcher.platformBrightness;
+          final light = _controller.themeMode == 'light' ||
+              (_controller.themeMode == 'system' &&
+                  platformBrightness == Brightness.light);
+          TfColors.applyTheme(light: light);
+          SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness:
+                light ? Brightness.dark : Brightness.light,
+            statusBarBrightness: light ? Brightness.light : Brightness.dark,
+            systemNavigationBarColor: TfColors.ink,
+            systemNavigationBarIconBrightness:
+                light ? Brightness.dark : Brightness.light,
+          ));
+          return MaterialApp(
+            title: 'TrustFarm',
+            debugShowCheckedModeBanner: false,
+            theme: buildTrustFarmTheme(light: light),
+            scrollBehavior: const _AppScrollBehavior(),
+            home: _RootGate(controller: _controller),
+          );
+        },
       ),
     );
   }

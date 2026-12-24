@@ -170,7 +170,7 @@ class PageHeader extends StatelessWidget {
   }
 
   void _openProfile(BuildContext context) {
-    ShellScope.maybeOf(context)?.navigate(4);
+    ShellScope.maybeOf(context)?.navigate(6);
   }
 }
 
@@ -224,7 +224,7 @@ class ZoneChip extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.grass_rounded, size: 15, color: TfColors.mint),
+                Icon(Icons.grass_rounded, size: 15, color: TfColors.mint),
                 const SizedBox(width: 8),
                 Flexible(
                   child: Text(
@@ -246,7 +246,7 @@ class ZoneChip extends StatelessWidget {
                 ],
                 if (controller.zones.length > 1) ...[
                   const SizedBox(width: 6),
-                  const Icon(Icons.keyboard_arrow_down_rounded,
+                  Icon(Icons.keyboard_arrow_down_rounded,
                       size: 16, color: TfColors.textMuted),
                 ],
               ],
@@ -277,10 +277,12 @@ class _AccountButton extends StatelessWidget {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
+              gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [Color(0xFF2A4C40), Color(0xFF182D27)],
+                colors: TfColors.isLight
+                    ? const [Color(0xFFDDF2E5), Color(0xFFBFE3D0)]
+                    : const [Color(0xFF2A4C40), Color(0xFF182D27)],
               ),
               shape: BoxShape.circle,
               border: Border.all(color: TfColors.mint.withValues(alpha: 0.3)),
@@ -357,7 +359,7 @@ Future<void> showZonePicker(
                       ),
                     ),
                     if (selected)
-                      const Icon(Icons.check_circle_rounded,
+                      Icon(Icons.check_circle_rounded,
                           size: 18, color: TfColors.mint),
                   ],
                 ),
@@ -388,7 +390,9 @@ class _SheetFrame extends StatelessWidget {
         margin: const EdgeInsets.all(12),
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
         decoration: BoxDecoration(
-          color: const Color(0xF20A1615),
+          color: TfColors.isLight
+              ? const Color(0xFAFFFFFF)
+              : const Color(0xF20A1615),
           borderRadius: BorderRadius.circular(TfRadius.xl),
           border: Border.all(color: TfColors.lineStrong),
         ),
@@ -402,7 +406,7 @@ class _SheetFrame extends StatelessWidget {
                 height: 4,
                 margin: const EdgeInsets.only(bottom: 18),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.16),
+                  color: TfColors.textMuted.withValues(alpha: 0.35),
                   borderRadius: BorderRadius.circular(3),
                 ),
               ),

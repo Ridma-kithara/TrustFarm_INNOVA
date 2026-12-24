@@ -27,7 +27,7 @@ class OfflineBanner extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(Icons.cloud_off_rounded, size: 17, color: TfColors.amber),
+          Icon(Icons.cloud_off_rounded, size: 17, color: TfColors.amber),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -47,7 +47,7 @@ class OfflineBanner extends StatelessWidget {
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
             child: retrying
-                ? const SizedBox(
+                ? SizedBox(
                     width: 13,
                     height: 13,
                     child: CircularProgressIndicator(
@@ -88,7 +88,7 @@ class ErrorState extends StatelessWidget {
                   border:
                       Border.all(color: TfColors.red.withValues(alpha: 0.3)),
                 ),
-                child: const Icon(Icons.wifi_tethering_error_rounded,
+                child: Icon(Icons.wifi_tethering_error_rounded,
                     color: TfColors.red, size: 24),
               ),
               const SizedBox(height: 18),
@@ -211,11 +211,17 @@ class _ShimmerBoxState extends State<ShimmerBox>
             gradient: LinearGradient(
               begin: Alignment(-1 + _controller.value * 2, 0),
               end: Alignment(1 + _controller.value * 2, 0),
-              colors: const [
-                Color(0xFF13241F),
-                Color(0xFF1D3830),
-                Color(0xFF13241F),
-              ],
+              colors: TfColors.isLight
+                  ? const [
+                      Color(0xFFE9F1EA),
+                      Color(0xFFF7FBF6),
+                      Color(0xFFE9F1EA),
+                    ]
+                  : const [
+                      Color(0xFF13241F),
+                      Color(0xFF1D3830),
+                      Color(0xFF13241F),
+                    ],
             ),
           ),
         );
@@ -264,7 +270,7 @@ class LoadingState extends StatelessWidget {
                             blurRadius: 36)
                       ],
                     ),
-                    child: const Icon(Icons.eco_rounded,
+                    child: Icon(Icons.eco_rounded,
                         color: TfColors.mint, size: 30),
                   ),
                 );
@@ -286,28 +292,29 @@ class InlineNotice extends StatelessWidget {
   const InlineNotice({
     super.key,
     required this.message,
-    this.color = TfColors.cyan,
+    this.color,
     this.icon = Icons.info_outline_rounded,
     this.action,
   });
 
   final String message;
-  final Color color;
+  final Color? color;
   final IconData icon;
   final Widget? action;
 
   @override
   Widget build(BuildContext context) {
+    final tone = color ?? TfColors.cyan;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.07),
+        color: tone.withValues(alpha: 0.07),
         borderRadius: BorderRadius.circular(TfRadius.md),
-        border: Border.all(color: color.withValues(alpha: 0.22)),
+        border: Border.all(color: tone.withValues(alpha: 0.22)),
       ),
       child: Row(
         children: [
-          Icon(icon, size: 16, color: color),
+          Icon(icon, size: 16, color: tone),
           const SizedBox(width: 10),
           Expanded(
               child: Text(message,

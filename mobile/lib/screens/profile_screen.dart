@@ -121,10 +121,12 @@ class _AccountCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF143229), Color(0xFF0A1717)],
+          colors: TfColors.isLight
+              ? const [Color(0xFFFFFFFF), Color(0xFFF1F6EF)]
+              : const [Color(0xFF143229), Color(0xFF0A1717)],
         ),
         borderRadius: BorderRadius.circular(TfRadius.xl),
         border: Border.all(color: TfColors.lineStrong),
@@ -142,10 +144,12 @@ class _AccountCard extends StatelessWidget {
                 width: 62,
                 height: 62,
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
+                  gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Color(0xFF2D5B49), Color(0xFF17342B)],
+                    colors: TfColors.isLight
+                        ? const [Color(0xFFDDF2E5), Color(0xFFBFE3D0)]
+                        : const [Color(0xFF2D5B49), Color(0xFF17342B)],
                   ),
                   shape: BoxShape.circle,
                   border:
@@ -278,9 +282,12 @@ class _PreferencesCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return _SettingsCard(
       kicker: 'EXPERIENCE',
-      title: 'Preferences',
-      subtitle: 'Tune motion, rendering and polling',
+      title: controller.t('Preferences', 'මනාප'),
+      subtitle: controller.t(
+          'Theme, language, motion, rendering and polling',
+          'තේමාව, භාෂාව, චලනය, පෙන්වීම සහ යාවත්කාලීන කිරීම'),
       children: [
+        _AppearanceControls(controller: controller),
         _ToggleRow(
           icon: Icons.motion_photos_on_outlined,
           title: 'Auto-rotate the twin',
@@ -313,7 +320,7 @@ class _PreferencesCard extends StatelessWidget {
             color: TfColors.surfaceHigh,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(TfRadius.md),
-              side: const BorderSide(color: TfColors.lineStrong),
+              side: BorderSide(color: TfColors.lineStrong),
             ),
             itemBuilder: (context) => const [
               PopupMenuItem(value: 10, child: Text('Every 10 seconds')),
@@ -338,7 +345,7 @@ class _PreferencesCard extends StatelessWidget {
                     style: TfType.mono(10.5, color: TfColors.mint),
                   ),
                   const SizedBox(width: 3),
-                  const Icon(Icons.keyboard_arrow_down_rounded,
+                  Icon(Icons.keyboard_arrow_down_rounded,
                       size: 14, color: TfColors.textMuted),
                 ],
               ),
@@ -346,6 +353,158 @@ class _PreferencesCard extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _AppearanceControls extends StatelessWidget {
+  const _AppearanceControls({required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final themes = [
+      ('dark', Icons.dark_mode_outlined,
+          controller.t('Dark', 'අඳුරු')),
+      ('light', Icons.light_mode_outlined,
+          controller.t('Light', 'ආලෝකය')),
+      ('system', Icons.brightness_auto_outlined,
+          controller.t('System', 'පද්ධතිය')),
+    ];
+    final languages = [
+      ('en', 'English'),
+      ('si', 'සිංහල'),
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 11, bottom: 5),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const _SettingIcon(icon: Icons.palette_outlined),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      controller.t('Appearance', 'පෙනුම'),
+                      style: TfType.body(12.5,
+                          color: TfColors.text, weight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      controller.t(
+                          'Dark, Light or follow the device. Applies across every screen.',
+                          'අඳුරු, ආලෝකය හෝ උපාංගය අනුගමනය කරන්න. සියලුම තිරවලට අදාළ වේ.'),
+                      style: TfType.body(10, color: TfColors.textMuted)
+                          .copyWith(height: 1.45),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            children: [
+              for (final theme in themes)
+                _ChoicePill(
+                  label: theme.$3,
+                  icon: theme.$2,
+                  selected: controller.themeMode == theme.$1,
+                  onTap: () => controller.setThemeMode(theme.$1),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              const _SettingIcon(icon: Icons.translate_rounded),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Text(
+                  controller.t('Language', 'භාෂාව'),
+                  style: TfType.body(12.5,
+                      color: TfColors.text, weight: FontWeight.w600),
+                ),
+              ),
+              for (final lang in languages) ...[
+                const SizedBox(width: 6),
+                _ChoicePill(
+                  label: lang.$2,
+                  selected: controller.language == lang.$1,
+                  onTap: () => controller.setLanguage(lang.$1),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 12),
+        ],
+      ),
+    );
+  }
+}
+
+class _ChoicePill extends StatelessWidget {
+  const _ChoicePill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.icon,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(TfRadius.pill),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: motionDuration(context, TfMotion.fast),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+          decoration: BoxDecoration(
+            color: selected
+                ? TfColors.mint.withValues(alpha: 0.16)
+                : TfColors.surfaceHigh.withValues(alpha: 0.5),
+            borderRadius: BorderRadius.circular(TfRadius.pill),
+            border: Border.all(
+              color: selected
+                  ? TfColors.mint.withValues(alpha: 0.55)
+                  : TfColors.line,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon,
+                    size: 13,
+                    color: selected ? TfColors.mint : TfColors.textMuted),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                label,
+                style: TfType.body(10.5,
+                    color: selected ? TfColors.mint : TfColors.textDim,
+                    weight: selected ? FontWeight.w700 : FontWeight.w500),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -380,7 +539,7 @@ class _DataCard extends StatelessWidget {
                 const SnackBar(content: Text('Server URL copied')),
               );
             },
-            icon: const Icon(Icons.copy_rounded,
+            icon: Icon(Icons.copy_rounded,
                 size: 15, color: TfColors.textMuted),
           ),
         ),
@@ -465,7 +624,7 @@ class _SessionCard extends StatelessWidget {
                 border: Border.all(color: TfColors.mint.withValues(alpha: 0.2)),
               ),
               child:
-                  const Icon(Icons.key_rounded, size: 15, color: TfColors.mint),
+                  Icon(Icons.key_rounded, size: 15, color: TfColors.mint),
             ),
             const SizedBox(width: 11),
             Expanded(
@@ -524,7 +683,7 @@ class _AboutCard extends StatelessWidget {
         Wrap(
           spacing: 6,
           runSpacing: 6,
-          children: const [
+          children: [
             _Tag(
                 label: 'SDG 2',
                 color: TfColors.green,
@@ -761,10 +920,10 @@ Future<bool> _confirm(
   final result = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      backgroundColor: const Color(0xFF10201E),
+      backgroundColor: TfColors.isLight ? Colors.white : const Color(0xFF10201E),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(TfRadius.lg),
-        side: const BorderSide(color: TfColors.lineStrong),
+        side: BorderSide(color: TfColors.lineStrong),
       ),
       title: Text(title, style: TfType.headline(20)),
       content: Text(message,

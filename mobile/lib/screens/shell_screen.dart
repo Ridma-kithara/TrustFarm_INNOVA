@@ -6,8 +6,10 @@ import '../core/models.dart';
 import '../widgets/background.dart';
 import '../widgets/layout.dart';
 import '../widgets/nav.dart';
+import 'agro_screen.dart';
 import 'alerts_screen.dart';
 import 'analytics_screen.dart';
+import 'chat_screen.dart';
 import 'overview_screen.dart';
 import 'profile_screen.dart';
 import 'twin_screen.dart';
@@ -35,9 +37,11 @@ class _ShellScreenState extends State<ShellScreen> {
     final extendedRail = width >= TfBreakpoints.wide;
     final alertCount = _unacknowledgedCritical(controller.alerts);
     final pages = <Widget>[
-      OverviewScreen(onOpenTwin: () => _goTo(1), onOpenAlerts: () => _goTo(3)),
+      OverviewScreen(onOpenTwin: () => _goTo(1), onOpenAlerts: () => _goTo(5)),
       const TwinScreen(),
       const AnalyticsScreen(),
+      const ChatScreen(),
+      const AgroScreen(),
       const AlertsScreen(),
       const ProfileScreen(),
     ];
@@ -107,7 +111,7 @@ class _ShellScreenState extends State<ShellScreen> {
                             alert: controller.pendingAlert!,
                             onReview: () {
                               controller.dismissPendingAlert();
-                              _goTo(3);
+                              _goTo(5);
                             },
                             onDismiss: controller.dismissPendingAlert,
                           ),
@@ -150,12 +154,14 @@ class _CriticalAlertBanner extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
         decoration: BoxDecoration(
-          color: const Color(0xF5140C0D),
+          color: TfColors.isLight
+              ? const Color(0xF7FFF5F5)
+              : const Color(0xF5140C0D),
           borderRadius: BorderRadius.circular(TfRadius.md),
           border: Border.all(color: TfColors.red.withValues(alpha: 0.45)),
           boxShadow: [
             BoxShadow(
-                color: Colors.black.withValues(alpha: 0.6),
+                color: Colors.black.withValues(alpha: TfColors.isLight ? 0.16 : 0.6),
                 blurRadius: 30,
                 offset: const Offset(0, 12)),
             BoxShadow(
@@ -172,7 +178,7 @@ class _CriticalAlertBanner extends StatelessWidget {
                 shape: BoxShape.circle,
                 border: Border.all(color: TfColors.red.withValues(alpha: 0.35)),
               ),
-              child: const Icon(Icons.warning_amber_rounded,
+              child: Icon(Icons.warning_amber_rounded,
                   size: 17, color: TfColors.red),
             ),
             const SizedBox(width: 11),
@@ -209,7 +215,7 @@ class _CriticalAlertBanner extends StatelessWidget {
             IconButton(
               tooltip: 'Dismiss',
               onPressed: onDismiss,
-              icon: const Icon(Icons.close_rounded,
+              icon: Icon(Icons.close_rounded,
                   size: 16, color: TfColors.textMuted),
               visualDensity: VisualDensity.compact,
             ),

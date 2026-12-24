@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/app_scope.dart';
 import '../core/design.dart';
 
 class TfDestination {
@@ -17,13 +18,21 @@ const tfDestinations = [
       icon: Icons.grid_view_outlined,
       activeIcon: Icons.grid_view_rounded),
   TfDestination(
-      label: 'Digital twin',
+      label: 'Twin',
       icon: Icons.view_in_ar_outlined,
       activeIcon: Icons.view_in_ar_rounded),
   TfDestination(
       label: 'Analytics',
       icon: Icons.insights_outlined,
       activeIcon: Icons.insights_rounded),
+  TfDestination(
+      label: 'Chat',
+      icon: Icons.chat_bubble_outline_rounded,
+      activeIcon: Icons.chat_bubble_rounded),
+  TfDestination(
+      label: 'AGRO',
+      icon: Icons.auto_awesome_outlined,
+      activeIcon: Icons.auto_awesome_rounded),
   TfDestination(
       label: 'Alerts',
       icon: Icons.notifications_none_rounded,
@@ -33,6 +42,31 @@ const tfDestinations = [
       icon: Icons.person_outline_rounded,
       activeIcon: Icons.person_rounded),
 ];
+
+/// Mobile bottom bar shows the six field-critical destinations; analytics is
+/// still reachable from the dashboard metric cards and the desktop side rail.
+const tfMobileDestinationIndexes = [0, 1, 3, 4, 5, 6];
+
+String destinationLabel(BuildContext context, TfDestination d, {String? key}) {
+  final controller = AppScope.of(context);
+  switch (d.label) {
+    case 'Overview':
+      return controller.t('Overview', 'සමස්ත දසුන');
+    case 'Twin':
+      return controller.t('Twin', 'ඩිජිටල් නිවුන්');
+    case 'Analytics':
+      return controller.t('Analytics', 'විශ්ලේෂණ');
+    case 'Chat':
+      return controller.t('Chat', 'කතාබහ');
+    case 'AGRO':
+      return 'AGRO';
+    case 'Alerts':
+      return controller.t('Alerts', 'අනතුරු ඇඟවීම්');
+    case 'Profile':
+      return controller.t('Profile', 'ගිණුම');
+  }
+  return d.label;
+}
 
 class TfBottomBar extends StatelessWidget {
   const TfBottomBar({
@@ -54,24 +88,28 @@ class TfBottomBar extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
         decoration: BoxDecoration(
-          color: const Color(0xF20A1615),
+          color: TfColors.isLight
+              ? const Color(0xF7FFFFFF)
+              : const Color(0xF20A1615),
           borderRadius: BorderRadius.circular(24),
           border: Border.all(color: TfColors.lineStrong),
-          boxShadow: const [
+          boxShadow: [
             BoxShadow(
-                color: Color(0x99000000),
+                color: TfColors.isLight
+                    ? const Color(0x26143E2A)
+                    : const Color(0x99000000),
                 blurRadius: 28,
-                offset: Offset(0, 12)),
+                offset: const Offset(0, 12)),
           ],
         ),
         child: Row(
           children: [
-            for (var i = 0; i < tfDestinations.length; i++)
+            for (final i in tfMobileDestinationIndexes)
               Expanded(
                 child: _BottomItem(
                   destination: tfDestinations[i],
                   selected: i == index,
-                  badge: i == 3 ? alertCount : 0,
+                  badge: i == 5 ? alertCount : 0,
                   onTap: () => onChanged(i),
                 ),
               ),
@@ -100,7 +138,7 @@ class _BottomItem extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: destination.label,
+      label: destinationLabel(context, destination),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
@@ -156,7 +194,7 @@ class _BottomItem extends StatelessWidget {
               FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  destination.label,
+                  destinationLabel(context, destination),
                   style: TfType.body(
                     9,
                     color: selected ? TfColors.mint : TfColors.textMuted,
@@ -197,7 +235,7 @@ class TfSideRail extends StatelessWidget {
       padding:
           EdgeInsets.symmetric(horizontal: extended ? 14 : 10, vertical: 18),
       decoration: BoxDecoration(
-        color: const Color(0xB30A1615),
+        color: TfColors.isLight ? const Color(0xE6FFFFFF) : const Color(0xB30A1615),
         borderRadius: BorderRadius.circular(26),
         border: Border.all(color: TfColors.line),
       ),
@@ -209,7 +247,7 @@ class TfSideRail extends StatelessWidget {
             _RailItem(
               destination: tfDestinations[i],
               selected: i == index,
-              badge: i == 3 ? alertCount : 0,
+              badge: i == 5 ? alertCount : 0,
               extended: extended,
               onTap: () => onChanged(i),
             ),
@@ -313,7 +351,7 @@ class _RailBrand extends StatelessWidget {
                   color: TfColors.mint.withValues(alpha: 0.26), blurRadius: 22)
             ],
           ),
-          child: const Icon(Icons.eco_rounded, color: TfColors.ink, size: 22),
+          child: Icon(Icons.eco_rounded, color: TfColors.ink, size: 22),
         ),
         if (extended) ...[
           const SizedBox(width: 11),
@@ -360,7 +398,7 @@ class _RailItemState extends State<_RailItem> {
     final item = Semantics(
       button: true,
       selected: widget.selected,
-      label: widget.destination.label,
+      label: destinationLabel(context, widget.destination),
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),
@@ -416,7 +454,7 @@ class _RailItemState extends State<_RailItem> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      widget.destination.label,
+                      destinationLabel(context, widget.destination),
                       style: TfType.body(
                         12.5,
                         color: widget.selected
@@ -450,6 +488,8 @@ class _RailItemState extends State<_RailItem> {
     );
     return widget.extended
         ? item
-        : Tooltip(message: widget.destination.label, child: item);
+        : Tooltip(
+            message: destinationLabel(context, widget.destination),
+            child: item);
   }
 }

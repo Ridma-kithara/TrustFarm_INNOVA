@@ -338,3 +338,208 @@ class Fetched<T> {
 extension FirstOrNullX<T> on Iterable<T> {
   T? get firstOrNull => isEmpty ? null : first;
 }
+
+// ---------------------------------------------------------------- Team chat
+
+class ChatParticipant {
+  const ChatParticipant({
+    required this.userId,
+    required this.name,
+    this.role = 'member',
+  });
+
+  final int userId;
+  final String name;
+  final String role;
+
+  factory ChatParticipant.fromJson(Map<String, dynamic> json) =>
+      ChatParticipant(
+        userId: asInt(json['user_id']) ?? 0,
+        name: asText(json['name'], fallback: 'Member'),
+        role: asText(json['role'], fallback: 'member'),
+      );
+}
+
+class ChatConversation {
+  const ChatConversation({
+    required this.id,
+    required this.type,
+    required this.title,
+    this.description = '',
+    this.participants = const [],
+    this.lastMessage,
+    this.lastMessageAt,
+    this.unreadCount = 0,
+    this.pinned = false,
+    this.muted = false,
+    this.archived = false,
+  });
+
+  final int id;
+  final String type;
+  final String title;
+  final String description;
+  final List<ChatParticipant> participants;
+  final String? lastMessage;
+  final DateTime? lastMessageAt;
+  final int unreadCount;
+  final bool pinned;
+  final bool muted;
+  final bool archived;
+
+  bool get isGroup => type != 'direct';
+
+  factory ChatConversation.fromJson(Map<String, dynamic> json) {
+    final rawParts = json['participants'];
+    final last = json['last_message'];
+    return ChatConversation(
+      id: asInt(json['id']) ?? 0,
+      type: asText(json['type'], fallback: 'direct'),
+      title: asText(json['title'],
+          fallback: asText(json['name'], fallback: 'Conversation')),
+      description: asText(json['description']),
+      participants: rawParts is List
+          ? rawParts
+              .whereType<Map<String, dynamic>>()
+              .map(ChatParticipant.fromJson)
+              .toList()
+          : const [],
+      lastMessage: last is Map<String, dynamic>
+          ? asText(last['body'], fallback: '')
+          : null,
+      lastMessageAt: last is Map<String, dynamic> ? asDate(last['created_at']) : null,
+      unreadCount: asInt(json['unread_count']) ?? 0,
+      pinned: json['pinned'] == true,
+      muted: json['muted'] == true,
+      archived: json['archived'] == true,
+    );
+  }
+}
+
+class ChatMessage {
+  const ChatMessage({
+    required this.id,
+    required this.conversationId,
+    required this.senderName,
+    required this.body,
+    this.senderUserId,
+    this.kind = 'text',
+    this.createdAt,
+    this.replyToId,
+    this.replyPreview,
+    this.deleted = false,
+    this.attachmentNames = const [],
+  });
+
+  final int id;
+  final int conversationId;
+  final int? senderUserId;
+  final String senderName;
+  final String body;
+  final String kind;
+  final DateTime? createdAt;
+  final int? replyToId;
+  final String? replyPreview;
+  final bool deleted;
+  final List<String> attachmentNames;
+
+  factory ChatMessage.fromJson(Map<String, dynamic> json) {
+    final reply = json['reply_to'];
+    final atts = json['attachments'];
+    return ChatMessage(
+      id: asInt(json['id']) ?? 0,
+      conversationId: asInt(json['conversation_id']) ?? 0,
+      senderUserId: asInt(json['sender_user_id']),
+      senderName: asText(json['sender_name'], fallback: 'Member'),
+      body: asText(json['body']),
+      kind: asText(json['kind'], fallback: 'text'),
+      createdAt: asDate(json['created_at']),
+      replyToId: asInt(json['reply_to_id']),
+      replyPreview: reply is Map<String, dynamic>
+          ? asText(reply['body'])
+          : null,
+      deleted: json['deleted'] == true,
+      attachmentNames: atts is List
+          ? atts
+              .whereType<Map<String, dynamic>>()
+              .map((a) => asText(a['filename'], fallback: 'Attachment'))
+              .toList()
+          : const [],
+    );
+  }
+}
+
+// ------------------------------------------------------------------- AGRO
+
+class AssistantThread {
+  const AssistantThread({
+    required this.id,
+    required this.title,
+    this.lastMessage,
+    this.messageCount = 0,
+    this.updatedAt,
+  });
+
+  final int id;
+  final String title;
+  final String? lastMessage;
+  final int messageCount;
+  final DateTime? updatedAt;
+
+  factory AssistantThread.fromJson(Map<String, dynamic> json) {
+    final last = json['last_message'];
+    return AssistantThread(
+      id: asInt(json['id']) ?? 0,
+      title: asText(json['title'], fallback: 'AGRO conversation'),
+      lastMessage: last is Map<String, dynamic>
+          ? asText(last['content'], fallback: '')
+          : null,
+      messageCount: asInt(json['message_count']) ?? 0,
+      updatedAt: asDate(json['updated_at']) ?? asDate(json['created_at']),
+    );
+  }
+}
+
+class AssistantMessage {
+  const AssistantMessage({
+    required this.id,
+    required this.role,
+    required this.content,
+    this.citations = const [],
+    this.degraded = false,
+    this.provider = '',
+    this.createdAt,
+  });
+
+  final int id;
+  final String role;
+  final String content;
+  final List<String> citations;
+  final bool degraded;
+  final String provider;
+  final DateTime? createdAt;
+
+  bool get isUser => role == 'user';
+
+  factory AssistantMessage.fromJson(Map<String, dynamic> json) {
+    final meta = json['provider_meta'];
+    final cites = json['citations'];
+    return AssistantMessage(
+      id: asInt(json['id']) ?? 0,
+      role: asText(json['role'], fallback: 'assistant'),
+      content: asText(json['content']),
+      degraded: meta is Map<String, dynamic> && meta['degraded'] == true,
+      provider: meta is Map<String, dynamic>
+          ? asText(meta['provider'], fallback: 'deterministic')
+          : 'deterministic',
+      citations: cites is List
+          ? cites
+              .map((c) => c is Map
+                  ? asText(c['label'], fallback: asText(c['source'], fallback: c.toString()))
+                  : c.toString())
+              .toList()
+          : const [],
+      createdAt: asDate(json['created_at']),
+    );
+  }
+}

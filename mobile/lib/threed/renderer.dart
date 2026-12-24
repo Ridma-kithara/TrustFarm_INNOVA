@@ -107,7 +107,7 @@ class SceneGeometry {
     this.hotspots = const [],
     this.particles = const [],
     this.pulses = const [],
-    this.accent = TfColors.mint,
+    this.accent = const Color(0xFF46E8A1),
     this.fogColor = const Color(0xFF071412),
     this.fogDensity = 0.018,
     this.showBackdrop = true,

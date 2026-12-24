@@ -51,7 +51,7 @@ class AnalyticsScreen extends StatelessWidget {
                 const SizedBox(height: 12),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(2),
-                  child: const LinearProgressIndicator(
+                  child: LinearProgressIndicator(
                     minHeight: 2,
                     color: TfColors.mint,
                     backgroundColor: Colors.transparent,
@@ -91,7 +91,7 @@ class _RangeChips extends StatelessWidget {
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          const Icon(Icons.schedule_rounded,
+          Icon(Icons.schedule_rounded,
               size: 15, color: TfColors.textMuted),
           const SizedBox(width: 9),
           for (final hours in options) ...[
@@ -393,7 +393,7 @@ class _AnalyticsBody extends StatelessWidget {
             ),
             child: Row(
               children: [
-                const Icon(Icons.water_drop_outlined,
+                Icon(Icons.water_drop_outlined,
                     size: 14, color: TfColors.cyan),
                 const SizedBox(width: 8),
                 Expanded(

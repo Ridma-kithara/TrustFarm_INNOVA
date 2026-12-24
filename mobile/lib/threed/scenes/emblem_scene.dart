@@ -183,14 +183,14 @@ SceneGeometry buildEmblemScene(SceneBuildInput input) {
   return SceneGeometry(
     objects: objects,
     particles: particles,
-    pulses: const [
+    pulses: [
       ScenePulse(
-          center: Vec3(0, 0.02, 0),
+          center: const Vec3(0, 0.02, 0),
           radius: 2.6,
           color: TfColors.mint,
           speed: 0.22),
       ScenePulse(
-          center: Vec3(0, 0.02, 0),
+          center: const Vec3(0, 0.02, 0),
           radius: 3.4,
           color: TfColors.gold,
           speed: 0.15),

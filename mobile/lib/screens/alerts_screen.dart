@@ -162,10 +162,9 @@ class _AlertsScreenState extends State<AlertsScreen> {
                   ],
                 ),
               const SizedBox(height: 16),
-              const InlineNotice(
+              InlineNotice(
                 message:
-                    'Alerts are read-only in this build. Acknowledgements happen in the farm '
-                    'operator console; new critical alerts appear as an in-app banner while TrustFarm is open.',
+                    'Acknowledge or resolve open alerts from the alert detail sheet. New critical alerts also appear as an in-app banner while TrustFarm is open.',
                 icon: Icons.notifications_paused_outlined,
                 color: TfColors.cyan,
               ),
@@ -183,7 +182,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
       style: TfType.body(12.5, color: TfColors.text),
       decoration: InputDecoration(
         hintText: 'Search alerts',
-        prefixIcon: const Icon(Icons.search_rounded, size: 18),
+        prefixIcon: Icon(Icons.search_rounded, size: 18),
         suffixIcon: _query.isEmpty
             ? null
             : IconButton(
@@ -192,7 +191,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
                   _search.clear();
                   setState(() => _query = '');
                 },
-                icon: const Icon(Icons.close_rounded, size: 16),
+                icon: Icon(Icons.close_rounded, size: 16),
               ),
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 14, vertical: 12),

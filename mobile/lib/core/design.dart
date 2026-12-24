@@ -6,36 +6,100 @@ import 'package:flutter/material.dart';
 /// gold, glass panels and display typography. The palette is deliberately
 /// low-noise so the 3D scene remains the hero of every screen.
 abstract final class TfColors {
-  static const ink = Color(0xFF050B0F);
-  static const ink2 = Color(0xFF07131A);
-  static const ink3 = Color(0xFF0A1B1B);
-  static const surface = Color(0xFF0E1D1E);
-  static const surfaceHigh = Color(0xFF142A28);
-  static const surfaceGlass = Color(0xCC0D1B1C);
-  static const line = Color(0x1A9EF4D0);
-  static const lineStrong = Color(0x339EF4D0);
+  // Mutable semantic palette. AppController switches these before the widget
+  // tree rebuilds so every screen follows the app-wide Dark / Light / System
+  // setting without duplicating colours per widget.
+  static bool isLight = false;
 
-  static const mint = Color(0xFF46E8A1);
-  static const mintDeep = Color(0xFF19B97A);
-  static const cyan = Color(0xFF4FD8F4);
-  static const gold = Color(0xFFF5C451);
-  static const soil = Color(0xFFB98A5E);
+  static Color ink = const Color(0xFF050B0F);
+  static Color ink2 = const Color(0xFF07131A);
+  static Color ink3 = const Color(0xFF0A1B1B);
+  static Color surface = const Color(0xFF0E1D1E);
+  static Color surfaceHigh = const Color(0xFF142A28);
+  static Color surfaceGlass = const Color(0xCC0D1B1C);
+  static Color line = const Color(0x1A9EF4D0);
+  static Color lineStrong = const Color(0x339EF4D0);
 
-  static const text = Color(0xFFEDF8F3);
-  static const textDim = Color(0xFFA9BDB6);
-  static const textMuted = Color(0xFF6F8780);
+  static Color mint = const Color(0xFF46E8A1);
+  static Color mintDeep = const Color(0xFF19B97A);
+  static Color cyan = const Color(0xFF4FD8F4);
+  static Color gold = const Color(0xFFF5C451);
+  static Color soil = const Color(0xFFB98A5E);
 
-  static const green = Color(0xFF41DF93);
-  static const amber = Color(0xFFF0B429);
-  static const red = Color(0xFFF2545B);
-  static const grey = Color(0xFF7A8C87);
+  static Color text = const Color(0xFFEDF8F3);
+  static Color textDim = const Color(0xFFA9BDB6);
+  static Color textMuted = const Color(0xFF6F8780);
 
-  static const background = RadialGradient(
+  static Color green = const Color(0xFF41DF93);
+  static Color amber = const Color(0xFFF0B429);
+  static Color red = const Color(0xFFF2545B);
+  static Color grey = const Color(0xFF7A8C87);
+
+  static Gradient background = const RadialGradient(
     center: Alignment(-0.55, -0.9),
     radius: 1.55,
-    colors: [Color(0xFF0B2320), ink2, ink],
+    colors: [Color(0xFF0B2320), Color(0xFF07131A), Color(0xFF050B0F)],
     stops: [0, 0.55, 1],
   );
+
+  static void applyTheme({required bool light}) {
+    isLight = light;
+    if (light) {
+      ink = const Color(0xFFF4F1E8);
+      ink2 = const Color(0xFFEEF2E6);
+      ink3 = const Color(0xFFE4EDE1);
+      surface = const Color(0xFFFFFFFF);
+      surfaceHigh = const Color(0xFFF4F8F2);
+      surfaceGlass = const Color(0xD9FFFFFF);
+      line = const Color(0x21143E2A);
+      lineStrong = const Color(0x3D143E2A);
+      mint = const Color(0xFF128552);
+      mintDeep = const Color(0xFF0A6A3F);
+      cyan = const Color(0xFF156EA3);
+      gold = const Color(0xFFA86A00);
+      soil = const Color(0xFF8A5A36);
+      text = const Color(0xFF10271D);
+      textDim = const Color(0xFF3D574A);
+      textMuted = const Color(0xFF5D7669);
+      green = const Color(0xFF0F8F5A);
+      amber = const Color(0xFFA86A00);
+      red = const Color(0xFFC3334A);
+      grey = const Color(0xFF6B7F75);
+      background = RadialGradient(
+        center: Alignment.center,
+        radius: 1.55,
+        colors: const [Color(0xFFFDFBF5), Color(0xFFF1F4E9), Color(0xFFEAEEE3)],
+        stops: const [0, 0.55, 1],
+      );
+    } else {
+      ink = const Color(0xFF050B0F);
+      ink2 = const Color(0xFF07131A);
+      ink3 = const Color(0xFF0A1B1B);
+      surface = const Color(0xFF0E1D1E);
+      surfaceHigh = const Color(0xFF142A28);
+      surfaceGlass = const Color(0xCC0D1B1C);
+      line = const Color(0x1A9EF4D0);
+      lineStrong = const Color(0x339EF4D0);
+      mint = const Color(0xFF46E8A1);
+      mintDeep = const Color(0xFF19B97A);
+      cyan = const Color(0xFF4FD8F4);
+      gold = const Color(0xFFF5C451);
+      soil = const Color(0xFFB98A5E);
+      text = const Color(0xFFEDF8F3);
+      textDim = const Color(0xFFA9BDB6);
+      textMuted = const Color(0xFF6F8780);
+      green = const Color(0xFF41DF93);
+      amber = const Color(0xFFF0B429);
+      red = const Color(0xFFF2545B);
+      grey = const Color(0xFF7A8C87);
+      background = RadialGradient(
+        center: const Alignment(-0.55, -0.9),
+        radius: 1.55,
+        colors: const [Color(0xFF0B2320), Color(0xFF071412), Color(0xFF050B0F)],
+        stops: const [0, 0.55, 1],
+      );
+    }
+  }
 }
 
 abstract final class TfSpace {
@@ -83,7 +147,7 @@ TextStyle _font(
   FontWeight weight, {
   double? height,
   double? letterSpacing,
-  Color color = TfColors.text,
+  Color? color,
 }) {
   return TextStyle(
     fontFamily: family,
@@ -91,39 +155,39 @@ TextStyle _font(
     fontWeight: weight,
     height: height,
     letterSpacing: letterSpacing,
-    color: color,
+    color: color ?? TfColors.text,
     fontVariations: [FontVariation('wght', weight.value.toDouble())],
   );
 }
 
 abstract final class TfType {
   static TextStyle display(double size,
-          {Color color = TfColors.text, double? height}) =>
+          {Color? color, double? height}) =>
       _font('SpaceGrotesk', size, FontWeight.w700,
           height: height ?? 1.02, letterSpacing: -0.8, color: color);
 
-  static TextStyle headline(double size, {Color color = TfColors.text}) =>
+  static TextStyle headline(double size, {Color? color}) =>
       _font('SpaceGrotesk', size, FontWeight.w700,
           height: 1.1, letterSpacing: -0.4, color: color);
 
-  static TextStyle title(double size, {Color color = TfColors.text}) =>
+  static TextStyle title(double size, {Color? color}) =>
       _font('SpaceGrotesk', size, FontWeight.w600,
           height: 1.2, letterSpacing: -0.2, color: color);
 
   static TextStyle body(double size,
-          {Color color = TfColors.textDim,
+          {Color? color,
           FontWeight weight = FontWeight.w400}) =>
       _font('Inter', size, weight, height: 1.5, color: color);
 
   static TextStyle label(
-          {Color color = TfColors.textMuted,
+          {Color? color,
           double size = 11,
           FontWeight weight = FontWeight.w600}) =>
       _font('Inter', size, weight,
           height: 1.2, letterSpacing: 1.2, color: color);
 
   static TextStyle mono(double size,
-          {Color color = TfColors.text, FontWeight weight = FontWeight.w600}) =>
+          {Color? color, FontWeight weight = FontWeight.w600}) =>
       _font('SpaceGrotesk', size, weight,
           height: 1.2, letterSpacing: 0.2, color: color);
 }

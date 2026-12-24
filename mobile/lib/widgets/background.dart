@@ -12,11 +12,11 @@ class AppBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: const BoxDecoration(gradient: TfColors.background),
+      decoration: BoxDecoration(gradient: TfColors.background),
       child: Stack(
         fit: StackFit.expand,
         children: [
-          const IgnorePointer(child: CustomPaint(painter: _AmbientPainter())),
+          IgnorePointer(child: CustomPaint(painter: _AmbientPainter(light: TfColors.isLight))),
           child,
         ],
       ),
@@ -25,28 +25,36 @@ class AppBackground extends StatelessWidget {
 }
 
 class _AmbientPainter extends CustomPainter {
-  const _AmbientPainter();
+  const _AmbientPainter({required this.light});
+
+  final bool light;
 
   @override
   void paint(Canvas canvas, Size size) {
     final glow = Paint()
-      ..shader = const RadialGradient(
-        colors: [Color(0x1F2FD597), Colors.transparent],
+      ..shader = RadialGradient(
+        colors: [
+          light ? const Color(0x22128552) : const Color(0x1F2FD597),
+          Colors.transparent,
+        ],
       ).createShader(Rect.fromCircle(
           center: Offset(size.width * 0.82, size.height * 0.1),
           radius: size.width * 0.5));
     canvas.drawRect(Offset.zero & size, glow);
 
     final cyan = Paint()
-      ..shader = const RadialGradient(
-        colors: [Color(0x1428B7D8), Colors.transparent],
+      ..shader = RadialGradient(
+        colors: [
+          light ? const Color(0x18156EA3) : const Color(0x1428B7D8),
+          Colors.transparent,
+        ],
       ).createShader(Rect.fromCircle(
           center: Offset(size.width * 0.05, size.height * 0.62),
           radius: size.width * 0.45));
     canvas.drawRect(Offset.zero & size, cyan);
 
     final grid = Paint()
-      ..color = Colors.white.withValues(alpha: 0.018)
+      ..color = (light ? const Color(0xFF143E2A) : Colors.white).withValues(alpha: light ? 0.045 : 0.018)
       ..strokeWidth = 0.6;
     const spacing = 46.0;
     for (var x = 0.0; x < size.width; x += spacing) {
@@ -59,8 +67,8 @@ class _AmbientPainter extends CustomPainter {
     final random = math.Random(19);
     final dust = Paint();
     for (var i = 0; i < 42; i++) {
-      dust.color =
-          Colors.white.withValues(alpha: 0.02 + random.nextDouble() * 0.05);
+      dust.color = (light ? const Color(0xFF128552) : Colors.white)
+          .withValues(alpha: light ? 0.03 + random.nextDouble() * 0.04 : 0.02 + random.nextDouble() * 0.05);
       canvas.drawCircle(
         Offset(random.nextDouble() * size.width,
             random.nextDouble() * size.height),

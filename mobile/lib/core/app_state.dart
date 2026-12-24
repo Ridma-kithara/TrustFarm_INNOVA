@@ -22,6 +22,8 @@ class AppController extends ChangeNotifier {
   static const _kRangeHours = 'tf:rangeHours';
   static const _kHighQuality = 'tf:highQuality';
   static const _kLastSeenAlert = 'tf:lastSeenAlert';
+  static const _kThemeMode = 'tf:themeMode';
+  static const _kLanguage = 'tf:language';
 
   SessionPhase phase = SessionPhase.booting;
   UserProfile? user;
@@ -49,6 +51,33 @@ class AppController extends ChangeNotifier {
 
   int? lastSeenAlertId;
   AlertInfo? pendingAlert;
+
+  // Appearance & language (app-wide, persisted on device).
+  String themeMode = 'dark';
+  String language = 'en';
+  bool get isLight => themeMode == 'light';
+
+  /// Lightweight English / Sinhala helper for the mobile surfaces that are
+  /// translated so far. Tamil is registered as a future locale only.
+  String t(String en, String si) => language == 'si' ? si : en;
+
+  // Team chat
+  List<ChatConversation> conversations = const [];
+  Map<int, List<ChatMessage>> chatMessages = const {};
+  bool chatLoading = false;
+  bool chatLoaded = false;
+  bool chatOffline = false;
+  String? chatError;
+  DateTime? chatUpdatedAt;
+
+  // AGRO assistant
+  List<AssistantThread> assistantThreads = const [];
+  Map<int, List<AssistantMessage>> assistantMessages = const {};
+  bool assistantLoading = false;
+  bool assistantLoaded = false;
+  bool assistantOffline = false;
+  bool assistantSending = false;
+  String? assistantError;
 
   Timer? _poller;
   AppLifecycleListener? _lifecycle;
@@ -119,6 +148,239 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  void setThemeMode(String mode) {
+    if (!const ['dark', 'light', 'system'].contains(mode)) return;
+    themeMode = mode;
+    _saveString(_kThemeMode, mode);
+    notifyListeners();
+  }
+
+  void setLanguage(String code) {
+    if (!const ['en', 'si'].contains(code)) return;
+    language = code;
+    _saveString(_kLanguage, code);
+    notifyListeners();
+  }
+
+  Future<void> refreshChat() async {
+    if (phase != SessionPhase.signedIn) return;
+    chatLoading = !chatLoaded;
+    chatError = null;
+    notifyListeners();
+    try {
+      final result = await api.conversations();
+      conversations = result.data;
+      chatOffline = result.offline;
+      chatLoaded = true;
+      chatUpdatedAt = DateTime.now();
+    } on UnauthorizedFailure {
+      await signOut();
+      return;
+    } on ApiFailure catch (failure) {
+      chatError = failure.message;
+    } catch (_) {
+      chatError = 'Unable to load conversations. Please try again.';
+    } finally {
+      chatLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<List<ChatMessage>> loadChatMessages(int conversationId) async {
+    final rows = await api.messages(conversationId);
+    chatMessages = {...chatMessages, conversationId: rows};
+    notifyListeners();
+    return rows;
+  }
+
+  Future<ChatMessage?> sendChatMessage(int conversationId, String body) async {
+    final text = body.trim();
+    if (text.isEmpty) return null;
+    chatError = null;
+    try {
+      final message = await api.sendMessage(
+        conversationId,
+        text,
+        clientMessageId:
+            'm-${DateTime.now().microsecondsSinceEpoch}-${text.hashCode.abs()}',
+      );
+      final existing = chatMessages[conversationId] ?? const <ChatMessage>[];
+      if (!existing.any((m) => m.id == message.id)) {
+        chatMessages = {
+          ...chatMessages,
+          conversationId: [...existing, message],
+        };
+      }
+      try {
+        await api.markConversationRead(conversationId,
+            lastMessageId: message.id);
+      } catch (_) {
+        // Read receipt is best-effort; the message itself is already saved.
+      }
+      notifyListeners();
+      await refreshChat();
+      if (conversationId == selectedConversationId) {
+        await loadChatMessages(conversationId);
+      }
+      return message;
+    } on ApiFailure catch (failure) {
+      chatError = failure.message;
+      notifyListeners();
+      return null;
+    } catch (_) {
+      chatError = 'Message could not be sent. Please try again.';
+      notifyListeners();
+      return null;
+    }
+  }
+
+  int? selectedConversationId;
+  void selectConversation(int? id) {
+    if (selectedConversationId == id) return;
+    selectedConversationId = id;
+    notifyListeners();
+  }
+
+  int? selectedAssistantThreadId;
+  void selectAssistantThread(int? id) {
+    if (selectedAssistantThreadId == id) return;
+    selectedAssistantThreadId = id;
+    notifyListeners();
+  }
+
+  Future<bool> acknowledgeAlert(AlertInfo alert) async {
+    error = null;
+    try {
+      await api.acknowledgeAlert(alert.id);
+      alerts = [
+        for (final item in alerts)
+          if (item.id == alert.id)
+            AlertInfo(
+              id: item.id,
+              zoneId: item.zoneId,
+              ts: item.ts,
+              severity: item.severity,
+              message: item.message,
+              acknowledged: true,
+            )
+          else
+            item,
+      ];
+      if (pendingAlert?.id == alert.id) pendingAlert = null;
+      notifyListeners();
+      return true;
+    } on ApiFailure catch (failure) {
+      error = failure.message;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      error = 'Alert could not be acknowledged. Please try again.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> resolveAlert(AlertInfo alert, {String? note}) async {
+    error = null;
+    try {
+      await api.resolveAlert(alert.id, resolutionNote: note);
+      alerts = [
+        for (final item in alerts)
+          if (item.id != alert.id) item,
+      ];
+      if (pendingAlert?.id == alert.id) pendingAlert = null;
+      notifyListeners();
+      await refresh();
+      return true;
+    } on ApiFailure catch (failure) {
+      error = failure.message;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      error = 'Alert could not be resolved. Please try again.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<void> refreshAssistant() async {
+    if (phase != SessionPhase.signedIn) return;
+    assistantLoading = !assistantLoaded;
+    assistantError = null;
+    notifyListeners();
+    try {
+      final result = await api.assistantThreads();
+      assistantThreads = result.data;
+      assistantOffline = result.offline;
+      assistantLoaded = true;
+    } on UnauthorizedFailure {
+      await signOut();
+      return;
+    } on ApiFailure catch (failure) {
+      assistantError = failure.message;
+    } catch (_) {
+      assistantError = 'Unable to reach AGRO. Please try again.';
+    } finally {
+      assistantLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<List<AssistantMessage>> loadAssistantMessages(int threadId) async {
+    final rows = await api.assistantMessages(threadId);
+    assistantMessages = {...assistantMessages, threadId: rows};
+    notifyListeners();
+    return rows;
+  }
+
+  Future<AssistantThread?> startAssistantThread({String? title}) async {
+    assistantError = null;
+    try {
+      final thread = await api.createAssistantThread(
+        title: title,
+        zoneIds: selectedZoneId == null ? const [] : [selectedZoneId!],
+      );
+      assistantThreads = [thread, ...assistantThreads];
+      assistantMessages = {...assistantMessages, thread.id: const []};
+      notifyListeners();
+      return thread;
+    } on ApiFailure catch (failure) {
+      assistantError = failure.message;
+      notifyListeners();
+      return null;
+    } catch (_) {
+      assistantError = 'AGRO conversation could not be started.';
+      notifyListeners();
+      return null;
+    }
+  }
+
+  Future<AssistantMessage?> sendAgroMessage(int threadId, String content) async {
+    final text = content.trim();
+    if (text.isEmpty || assistantSending) return null;
+    assistantSending = true;
+    assistantError = null;
+    notifyListeners();
+    try {
+      final reply = await api.sendAssistantMessage(threadId, text);
+      final existing = assistantMessages[threadId] ?? const <AssistantMessage>[];
+      assistantMessages = {
+        ...assistantMessages,
+        threadId: [...existing, reply],
+      };
+      return reply;
+    } on ApiFailure catch (failure) {
+      assistantError = failure.message;
+      return null;
+    } catch (_) {
+      assistantError = 'AGRO could not answer right now. Please try again.';
+      return null;
+    } finally {
+      assistantSending = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> signOut() async {
     _poller?.cancel();
     _poller = null;
@@ -138,6 +400,16 @@ class AppController extends ChangeNotifier {
     cachedAt = null;
     lastUpdated = null;
     pendingAlert = null;
+    conversations = const [];
+    chatMessages = const {};
+    chatLoaded = false;
+    chatError = null;
+    assistantThreads = const [];
+    assistantMessages = const {};
+    assistantLoaded = false;
+    assistantError = null;
+    selectedConversationId = null;
+    selectedAssistantThreadId = null;
     _started = false;
     notifyListeners();
   }
@@ -347,6 +619,12 @@ class AppController extends ChangeNotifier {
     refreshSeconds = prefs.getInt(_kRefreshSeconds) ?? 20;
     rangeHours = prefs.getInt(_kRangeHours) ?? 24;
     lastSeenAlertId = prefs.getInt(_kLastSeenAlert);
+    final storedTheme = prefs.getString(_kThemeMode);
+    themeMode = const ['dark', 'light', 'system'].contains(storedTheme)
+        ? storedTheme!
+        : 'dark';
+    final storedLanguage = prefs.getString(_kLanguage);
+    language = storedLanguage == 'si' ? 'si' : 'en';
   }
 
   Future<void> _saveBool(String key, bool value) async {
@@ -357,6 +635,11 @@ class AppController extends ChangeNotifier {
   Future<void> _saveInt(String key, int value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(key, value);
+  }
+
+  Future<void> _saveString(String key, String value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(key, value);
   }
 
   @override

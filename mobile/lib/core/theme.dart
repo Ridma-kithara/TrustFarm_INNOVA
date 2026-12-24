@@ -2,8 +2,22 @@ import 'package:flutter/material.dart';
 
 import 'design.dart';
 
-ThemeData buildTrustFarmTheme() {
-  const scheme = ColorScheme.dark(
+ThemeData buildTrustFarmTheme({bool light = false}) {
+  final scheme = light
+      ? ColorScheme.light(
+          primary: TfColors.mint,
+          onPrimary: Colors.white,
+          secondary: TfColors.cyan,
+          onSecondary: Colors.white,
+          tertiary: TfColors.gold,
+          onTertiary: TfColors.ink,
+          surface: TfColors.surface,
+          onSurface: TfColors.text,
+          error: TfColors.red,
+          onError: Colors.white,
+          outline: TfColors.lineStrong,
+        )
+      : ColorScheme.dark(
     primary: TfColors.mint,
     onPrimary: TfColors.ink,
     secondary: TfColors.cyan,
@@ -19,7 +33,7 @@ ThemeData buildTrustFarmTheme() {
 
   final base = ThemeData(
     useMaterial3: true,
-    brightness: Brightness.dark,
+    brightness: light ? Brightness.light : Brightness.dark,
     colorScheme: scheme,
     fontFamily: 'Inter',
     scaffoldBackgroundColor: TfColors.ink,
@@ -51,18 +65,18 @@ ThemeData buildTrustFarmTheme() {
       scrolledUnderElevation: 0,
       centerTitle: false,
     ),
-    iconTheme: const IconThemeData(color: TfColors.textDim),
+    iconTheme: IconThemeData(color: TfColors.textDim),
     dividerTheme:
-        const DividerThemeData(color: TfColors.line, thickness: 1, space: 1),
+        DividerThemeData(color: TfColors.line, thickness: 1, space: 1),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: const Color(0x66152A26),
+      fillColor: light ? const Color(0xCCFFFFFF) : const Color(0x66152A26),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       hintStyle: TfType.body(13.5, color: TfColors.textMuted),
       labelStyle: TfType.body(13, color: TfColors.textMuted),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(TfRadius.md),
-        borderSide: const BorderSide(color: TfColors.line),
+        borderSide: BorderSide(color: TfColors.line),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(TfRadius.md),
@@ -71,11 +85,11 @@ ThemeData buildTrustFarmTheme() {
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(TfRadius.md),
-        borderSide: const BorderSide(color: TfColors.red, width: 1.2),
+        borderSide: BorderSide(color: TfColors.red, width: 1.2),
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(TfRadius.md),
-        borderSide: const BorderSide(color: TfColors.red, width: 1.4),
+        borderSide: BorderSide(color: TfColors.red, width: 1.4),
       ),
       prefixIconColor: TfColors.textMuted,
     ),

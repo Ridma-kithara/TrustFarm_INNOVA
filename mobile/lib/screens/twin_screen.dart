@@ -197,7 +197,9 @@ class _TwinScreenState extends State<TwinScreen> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 11, vertical: 7),
                       decoration: BoxDecoration(
-                        color: const Color(0xB30A1615),
+                        color: TfColors.isLight
+                            ? const Color(0xE6FFFFFF)
+                            : const Color(0xB30A1615),
                         borderRadius: BorderRadius.circular(TfRadius.pill),
                         border: Border.all(color: TfColors.line),
                       ),
@@ -251,7 +253,9 @@ class _TwinScreenState extends State<TwinScreen> {
           margin: const EdgeInsets.all(10),
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
           decoration: BoxDecoration(
-            color: const Color(0xF50A1615),
+            color: TfColors.isLight
+                ? const Color(0xFAFFFFFF)
+                : const Color(0xF50A1615),
             borderRadius: BorderRadius.circular(TfRadius.xl),
             border: Border.all(color: TfColors.lineStrong),
           ),
@@ -320,7 +324,7 @@ class _TwinScreenState extends State<TwinScreen> {
                             ],
                           ),
                         ),
-                        const Icon(Icons.chevron_right_rounded,
+                        Icon(Icons.chevron_right_rounded,
                             size: 17, color: TfColors.textMuted),
                       ],
                     ),
@@ -360,7 +364,9 @@ class _LivePill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
       decoration: BoxDecoration(
-        color: const Color(0xB30A1615),
+        color: TfColors.isLight
+            ? const Color(0xE6FFFFFF)
+            : const Color(0xB30A1615),
         borderRadius: BorderRadius.circular(TfRadius.pill),
         border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
@@ -396,7 +402,9 @@ class _MobileReadouts extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(13, 11, 8, 11),
       decoration: BoxDecoration(
-        color: const Color(0xE60A1615),
+        color: TfColors.isLight
+            ? const Color(0xF2FFFFFF)
+            : const Color(0xE60A1615),
         borderRadius: BorderRadius.circular(TfRadius.lg),
         border: Border.all(color: TfColors.lineStrong),
       ),
@@ -435,7 +443,7 @@ class _MobileReadouts extends StatelessWidget {
                 border:
                     Border.all(color: TfColors.mint.withValues(alpha: 0.28)),
               ),
-              child: const Row(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text('Details',
@@ -631,7 +639,7 @@ class _SystemRow extends StatelessWidget {
                 ],
               ),
             ),
-            const Icon(Icons.arrow_outward_rounded,
+            Icon(Icons.arrow_outward_rounded,
                 size: 13, color: TfColors.textMuted),
           ],
         ),
