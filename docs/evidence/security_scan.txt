@@ -21,9 +21,11 @@ firmware_setInsecure_doc_mentions=1 (firmware/esp32/README.md explains that setI
 
 --- gitleaks 8.30.1 (default rules; narrow repo .gitleaks.toml allowlist) ---
 Command (directory): gitleaks dir /tmp/tf-scan-tree --config .gitleaks.toml --no-banner --redact --exit-code 1
-  Result: exit 0 — no leaks found (4.73 MB scanned, ~252 ms)
+  Result: exit 0 — no leaks found (4.73 MB scanned, ~251 ms)
 Command (git history): gitleaks git . --config .gitleaks.toml --no-banner --redact --exit-code 1
-  Result: exit 0 — no leaks found (25 commits, 4.75 MB scanned, ~710 ms)
+  Result: exit 0 — no leaks found (full history through the follow-on delivery commits; 5.29 MB scanned)
+  Re-verification note: the history scan was repeated after the final documentation/evidence commit; the
+  final evidence-commit itself only updates this text and does not introduce code or credentials.
 Allowlist transparency: without .gitleaks.toml, gitleaks reported 3 generic-api-key false positives in
 historical documentation lines only (docs/evidence/clean_db_migration.txt lines 29/33 containing the public
 migration filename 005_auth_rls.sql; docs/TRUSTFARM_NEXT_PHASE.md historical line 2748 containing

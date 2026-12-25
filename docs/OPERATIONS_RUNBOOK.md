@@ -324,7 +324,7 @@ Full raw evidence is in `docs/evidence/security_scan.txt`.
 - Custom high-signal scan over 426 tracked/non-ignored files: 0 API-key/PEM/JWT-like hits;
   `.env` ignored and untracked; 0 tracked key/cert-like files; 0 client-side Gemini key
   values; 0 firmware source `setInsecure()` calls (README explains it is never used).
-- gitleaks 8.30.1: directory scan 0 findings; git history scan 0 findings over 25 commits
+- gitleaks 8.30.1: directory scan 0 findings; full git history scan 0 findings
   using `.gitleaks.toml`. The config has two narrow line-targeted allowlist regexes for
   confirmed historical documentation false positives (`005_auth_rls.sql` migration filename
   and monitoring wording); without it gitleaks reports those 3 generic-api-key false
