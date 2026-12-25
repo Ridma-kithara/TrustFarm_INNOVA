@@ -1,21 +1,32 @@
 {
   "status": "passed",
-  "executed_at_utc": "20261224T172900Z",
+  "executed_at_utc": "20261225T020842Z",
   "environment": "disposable local postgres:16 container + temporary media directory (no live volume touched)",
   "backup_manifest": {
     "project": "TrustFarm INNOVA",
-    "created_at_utc": "20261224T172901Z",
-    "git_commit": "7ee0e6d",
+    "created_at_utc": "20261225T020843Z",
+    "git_commit": "e22e0cd",
     "format": "pg_dump custom + gzip media tar",
+    "encrypted": true,
+    "encryption": {
+      "algorithm": "AES-256-CBC",
+      "kdf": "PBKDF2-HMAC-SHA256",
+      "iterations": 200000,
+      "openssl_salt": true
+    },
     "database": {
-      "file": "db.dump",
-      "bytes": 1723141,
-      "sha256": "1b95f06c272315d8fac97a60631ed373a93f88223621a7da4915e43aacb1054a"
+      "file": "db.dump.enc",
+      "bytes": 1744896,
+      "sha256": "3f0a35960bcf245c3498a8fb96796520d3f2ccb404f1aa6a37e93f75beac6758",
+      "plaintext_sha256": "281fa78a06e0b3f28aa6a0782ded5aac36f369c1b7c7dd5de1fa1b8150b7cd22",
+      "plaintext_bytes": 1744869
     },
     "media": {
-      "file": "media.tar.gz",
-      "bytes": 23001,
-      "sha256": "e9bdea31ee7f940c067643f8a9bafac84ee31962240422647d9dde264dc68a8a"
+      "file": "media.tar.gz.enc",
+      "bytes": 45392,
+      "sha256": "3dbb394ad88b626dc612a6868388dc8319ccb68cc42da9316c584780ec9b1d5a",
+      "plaintext_sha256": "811136efedd177fe2b4220c96c14b6b6a8f36c630dd6b72d42b6f122cb416de8",
+      "plaintext_bytes": 45361
     },
     "migrations": [
       "001_platform.sql",
@@ -23,40 +34,55 @@
       "003_session_org.sql",
       "004_dead_letter_replay_policy.sql",
       "005_auth_rls.sql",
-      "006_communication.sql"
+      "006_communication.sql",
+      "007_security_push_calls.sql"
     ],
-    "contains_customer_data": true
+    "contains_customer_data": true,
+    "offsite": "not_configured"
   },
+  "backup_encrypted": true,
+  "encryption": {
+    "algorithm": "AES-256-CBC",
+    "kdf": "PBKDF2-HMAC-SHA256",
+    "iterations": 200000,
+    "openssl_salt": true
+  },
+  "checks_integrity_sha256_verified_before_decrypt": true,
+  "wrong_passphrase_rejected_before_target_changes": true,
+  "offsite_upload_during_drill": false,
+  "passphrase_custody": "ephemeral random passphrase file in a 0700 temp dir; deleted after drill; never written into backup or evidence",
   "restored_database": {
     "row_counts": {
-      "attachments": 4,
-      "audit_logs": 649,
-      "conversations": 2,
-      "farms": 2,
-      "messages": 11,
-      "organizations": 3,
-      "readings": 13884,
-      "users": 3,
-      "zones": 3
+      "attachments": 0,
+      "audit_logs": 942,
+      "conversations": 0,
+      "farms": 1,
+      "messages": 0,
+      "organizations": 2,
+      "readings": 13898,
+      "users": 1,
+      "zones": 2
     },
-    "rls_enabled_tables": 53,
-    "rls_policies": 68,
+    "rls_enabled_tables": 55,
+    "rls_policies": 70,
     "migrations": [
       "001_platform.sql",
       "002_rls_returning_policies.sql",
       "003_session_org.sql",
       "004_dead_letter_replay_policy.sql",
       "005_auth_rls.sql",
-      "006_communication.sql"
+      "006_communication.sql",
+      "007_security_push_calls.sql"
     ]
   },
   "restored_media": {
-    "files": 19,
-    "bytes": 118784
+    "files": 50,
+    "bytes": 245760
   },
   "source_and_restore_counts_match": true,
   "scope_notes": [
-    "Logical pg_dump/pg_restore drill only; WAL archiving / point-in-time recovery is not configured.",
-    "Production RPO/RTO targets remain owner decisions and require off-host encrypted storage, monitoring and scheduled execution."
+    "Logical encrypted pg_dump/pg_restore drill only; WAL archiving / point-in-time recovery is not configured.",
+    "Off-host encrypted storage, scheduling and alerting are not configured in this environment; production RPO/RTO targets remain owner decisions (TF-DEC-37 etc.).",
+    "Offsite upload hook was explicitly disabled during the drill; no backup data left the host."
   ]
 }

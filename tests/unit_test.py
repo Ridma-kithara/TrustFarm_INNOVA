@@ -3,15 +3,25 @@
 Run inside the backend container:
     docker compose exec -T backend python < tests/unit_test.py
 """
+import base64
+import json
 import logging
+import os
 import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest import mock
 
-from app import assistant, telemetry
+import jwt
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
+from app import assistant, push, telemetry
 from app.config import Settings
+from app.models import Notification
 from app.pipeline import TelemetryError, validate_measurements
 
 
@@ -348,6 +358,325 @@ class ProductionSecretValidationTests(unittest.TestCase):
             with self.subTest(field=list(override)[0]):
                 with self.assertRaises(RuntimeError):
                     self.strong(**override).validate_runtime_secrets()
+
+
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _decode_b64url(value: str) -> bytes:
+    return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+
+
+class PushCryptoAndProviderTests(unittest.TestCase):
+    @staticmethod
+    def _subscription_keys():
+        user_key = ec.generate_private_key(ec.SECP256R1())
+        ua_public = user_key.public_key().public_bytes(
+            serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+        auth = os.urandom(16)
+        return user_key, _b64url(ua_public), _b64url(auth)
+
+    def test_encrypt_web_push_roundtrip_rfc8291(self):
+        user_key, p256dh, auth = self._subscription_keys()
+        plaintext = json.dumps({"title": "TrustFarm", "body": "Irrigation advisory"}).encode()
+        encrypted = push.encrypt_web_push(plaintext, p256dh, auth)
+        ua_public = _decode_b64url(p256dh)
+        auth_bytes = _decode_b64url(auth)
+        self.assertEqual(len(encrypted[:16]), 16)
+        rs = int.from_bytes(encrypted[16:20], "big")
+        self.assertEqual(rs, 4096)
+        idlen = encrypted[20]
+        self.assertEqual(idlen, 65)
+        as_public = encrypted[21:21 + idlen]
+        ciphertext = encrypted[21 + idlen:]
+        ephemeral = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), as_public)
+        shared = user_key.exchange(ec.ECDH(), ephemeral)
+        salt = encrypted[:16]
+        ikm = HKDF(algorithm=hashes.SHA256(), length=32, salt=auth_bytes,
+                   info=b"WebPush: info\x00" + ua_public + as_public).derive(shared)
+        cek = HKDF(algorithm=hashes.SHA256(), length=16, salt=salt,
+                   info=b"Content-Encoding: aes128gcm\x00").derive(ikm)
+        nonce = HKDF(algorithm=hashes.SHA256(), length=12, salt=salt,
+                     info=b"Content-Encoding: nonce\x00").derive(ikm)
+        record = AESGCM(cek).decrypt(nonce, ciphertext, None)
+        self.assertEqual(record[-1], 2)
+        self.assertEqual(record[:-1], plaintext)
+
+    def test_encrypt_web_push_rejects_bad_auth_length(self):
+        _, p256dh, _ = self._subscription_keys()
+        with self.assertRaises(ValueError):
+            push.encrypt_web_push(b"x", p256dh, _b64url(b"short"))
+
+    def test_vapid_request_headers_and_decryptable_body(self):
+        user_key, p256dh, auth = self._subscription_keys()
+        vapid_key = ec.generate_private_key(ec.SECP256R1())
+        vapid_pem = vapid_key.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption()).decode()
+        vapid_public = _b64url(vapid_key.public_key().public_bytes(
+            serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint))
+        pub_pem = vapid_key.public_key().public_bytes(
+            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+        endpoint = "https://push.example.test/send/sub-123"
+        captured = {}
+        response = SimpleNamespace(status_code=201, headers={})
+        def fake_post(url, content=None, headers=None, timeout=None):
+            captured.update(url=url, content=content, headers=headers, timeout=timeout)
+            return response
+        with mock.patch.object(push.settings, "vapid_private_key", vapid_pem), \
+                mock.patch.object(push.settings, "vapid_public_key", vapid_public), \
+                mock.patch.object(push.settings, "vapid_subject", "mailto:ops@example.test"), \
+                mock.patch.object(push.httpx, "post", side_effect=fake_post):
+            result = push._webpush_call(
+                {"endpoint": endpoint, "keys": {"p256dh": p256dh, "auth": auth}},
+                json.dumps({"title": "t", "body": "b"}), vapid_pem, {"sub": "mailto:ops@example.test"})
+        self.assertIs(result, response)
+        self.assertEqual(captured["url"], endpoint)
+        authz = captured["headers"]["Authorization"]
+        self.assertTrue(authz.startswith("vapid t="))
+        token = authz.split("vapid t=", 1)[1].split(",", 1)[0]
+        claims = jwt.decode(token, pub_pem, algorithms=["ES256"], audience="https://push.example.test")
+        self.assertEqual(claims["sub"], "mailto:ops@example.test")
+        self.assertIn("k=" + vapid_public, authz)
+        self.assertEqual(captured["headers"]["Content-Encoding"], "aes128gcm")
+        self.assertEqual(captured["headers"]["TTL"], "86400")
+        # Body decrypts with the subscription private key.
+        body = captured["content"]
+        as_public = body[21:86]
+        ephemeral = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), as_public)
+        shared = user_key.exchange(ec.ECDH(), ephemeral)
+        ikm = HKDF(algorithm=hashes.SHA256(), length=32, salt=_decode_b64url(auth),
+                   info=b"WebPush: info\x00" + _decode_b64url(p256dh) + as_public).derive(shared)
+        cek = HKDF(algorithm=hashes.SHA256(), length=16, salt=body[:16],
+                   info=b"Content-Encoding: aes128gcm\x00").derive(ikm)
+        nonce = HKDF(algorithm=hashes.SHA256(), length=12, salt=body[:16],
+                     info=b"Content-Encoding: nonce\x00").derive(ikm)
+        plain = AESGCM(cek).decrypt(nonce, body[86:], None)[:-1].decode()
+        self.assertEqual(json.loads(plain)["title"], "t")
+
+    def test_webpush_provider_status_mapping(self):
+        device = SimpleNamespace(token="https://push.example.test/x", p256dh="p", auth_secret="a")
+        payload = push.PushPayload("title", "body", "alerts", 1, "alert", "1", "info", "/app/alerts")
+        cases = [
+            (SimpleNamespace(status_code=201, headers={}), "sent", None),
+            (SimpleNamespace(status_code=410, headers={}), "invalid", "webpush_http_410"),
+            (SimpleNamespace(status_code=429, headers={"Retry-After": "45"}), "retry", "webpush_http_429"),
+            (SimpleNamespace(status_code=503, headers={}), "retry", "webpush_http_503"),
+            (SimpleNamespace(status_code=400, headers={}), "failed", "webpush_http_400"),
+        ]
+        with mock.patch.object(push.settings, "vapid_public_key", "pub"), \
+                mock.patch.object(push.settings, "vapid_private_key", "key"), \
+                mock.patch.object(push.settings, "vapid_subject", "mailto:x@example.test"):
+            provider = push.WebPushProvider()
+            self.assertTrue(provider.configured)
+            for response, expected, expected_error in cases:
+                with self.subTest(status=expected):
+                    with mock.patch.object(push, "_webpush_call", return_value=response):
+                        result = provider.send(device, payload)
+                    self.assertEqual(result.status, expected)
+                    if expected_error:
+                        self.assertEqual(result.error, expected_error)
+                    if response.status_code == 429:
+                        self.assertEqual(result.retry_after, 45)
+            with mock.patch.object(push, "_webpush_call", side_effect=RuntimeError("down")):
+                result = provider.send(device, payload)
+            self.assertEqual(result.status, "retry")
+            self.assertEqual(result.error, "webpush_transport_RuntimeError")
+            bad = SimpleNamespace(token="", p256dh=None, auth_secret=None)
+            self.assertEqual(provider.send(bad, payload).status, "invalid")
+
+    def test_fcm_provider_status_mapping(self):
+        class FakeHttp:
+            def __init__(self, response):
+                self.response = response
+                self.calls = []
+            def post(self, url, headers=None, json=None, timeout=None):
+                self.calls.append({"url": url, "headers": headers, "json": json})
+                return self.response
+        def resp(status, payload=None, headers=None):
+            info = SimpleNamespace(status_code=status, headers=headers or {})
+            info.json = lambda: payload or {}
+            return info
+        device = SimpleNamespace(token="fcm_token_123")
+        payload = push.PushPayload("title", "body", "alerts", 9, "alert", "3", "critical", "/app/alerts")
+        cases = [
+            (resp(200), "sent", None),
+            (resp(404, {"error": {"status": "NOT_FOUND", "details": [{"errorCode": "UNREGISTERED"}]}}),
+             "invalid", "fcm_unregistered"),
+            (resp(429, headers={"Retry-After": "15"}), "retry", "fcm_http_429"),
+            (resp(503), "retry", "fcm_http_503"),
+            (resp(400, {"error": {"status": "INVALID_ARGUMENT"}}), "failed", "fcm_http_400_INVALID_ARGUMENT"),
+        ]
+        for response, expected, expected_error in cases:
+            with self.subTest(status=expected, code=response.status_code):
+                http = FakeHttp(response)
+                provider = push.FcmProvider(service_account_info={"project_id": "proj"}, project_id="proj",
+                                            http_client=http, token_provider=lambda: "fake-access-token")
+                self.assertTrue(provider.configured)
+                result = provider.send(device, payload)
+                self.assertEqual(result.status, expected)
+                if expected_error:
+                    self.assertEqual(result.error, expected_error)
+                self.assertEqual(http.calls[0]["url"], "https://fcm.googleapis.com/v1/projects/proj/messages:send")
+                self.assertEqual(http.calls[0]["headers"]["Authorization"], "Bearer fake-access-token")
+                self.assertEqual(http.calls[0]["json"]["message"]["token"], "fcm_token_123")
+                self.assertEqual(http.calls[0]["json"]["message"]["android"]["priority"], "high")
+        # Unconfigured provider never sends.
+        unconfigured = push.FcmProvider(service_account_info=None, project_id=None, token_provider=None)
+        with mock.patch.object(push.settings, "fcm_project_id", None), \
+                mock.patch.object(push.settings, "fcm_service_account_file", None), \
+                mock.patch.object(push.settings, "fcm_service_account_json", None):
+            unconfigured = push.FcmProvider(service_account_info=None, project_id=None)
+            self.assertFalse(unconfigured.configured)
+            self.assertEqual(unconfigured.send(device, payload).status, "failed")
+
+    def test_apns_provider_status_mapping(self):
+        class FakeHttp:
+            def __init__(self, response):
+                self.response = response
+                self.calls = []
+            def post(self, url, headers=None, content=None, timeout=None):
+                self.calls.append({"url": url, "headers": headers, "content": content})
+                return self.response
+        def resp(status, reason=None, headers=None):
+            info = SimpleNamespace(status_code=status, headers=headers or {})
+            info.json = lambda: {"reason": reason} if reason else {}
+            return info
+        key = ec.generate_private_key(ec.SECP256R1())
+        pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                serialization.NoEncryption()).decode()
+        device = SimpleNamespace(token="apns_token_123")
+        payload = push.PushPayload("title", "body", "alerts", 9, "alert", "3", "critical", "/app/alerts")
+        cases = [
+            (resp(200), "sent", None),
+            (resp(410, "Unregistered"), "invalid", "apns_Unregistered"),
+            (resp(429, headers={"Retry-After": "20"}), "retry", "apns_http_429"),
+            (resp(500), "retry", "apns_http_500"),
+            (resp(400, "BadTopic"), "failed", "apns_BadTopic"),
+        ]
+        for response, expected, expected_error in cases:
+            with self.subTest(status=expected, code=response.status_code):
+                http = FakeHttp(response)
+                provider = push.ApnsProvider(key_id="KID1234567", team_id="TEAM123456", bundle_id="com.example.app",
+                                             private_key=pem, use_sandbox=True, http_client=http)
+                self.assertTrue(provider.configured)
+                result = provider.send(device, payload)
+                self.assertEqual(result.status, expected)
+                if expected_error:
+                    self.assertEqual(result.error, expected_error)
+                self.assertEqual(http.calls[0]["url"], "https://api.sandbox.push.apple.com/3/device/apns_token_123")
+                self.assertTrue(http.calls[0]["headers"]["authorization"].startswith("bearer "))
+                self.assertEqual(http.calls[0]["headers"]["apns-topic"], "com.example.app")
+                self.assertEqual(http.calls[0]["headers"]["apns-priority"], "10")
+                body = json.loads(http.calls[0]["content"])
+                self.assertEqual(body["aps"]["interruption-level"], "time-sensitive")
+                self.assertEqual(body["notification_id"], 9)
+
+
+class PushPreferenceAndPayloadTests(unittest.TestCase):
+    @staticmethod
+    def pref(**overrides):
+        base = dict(push_enabled=True, alert_severity_min="warning",
+                    categories={}, quiet_hours={}, timezone="UTC")
+        base.update(overrides)
+        return SimpleNamespace(**base)
+
+    def test_validate_quiet_hours_and_categories(self):
+        self.assertEqual(push.validate_quiet_hours({}), {"enabled": False})
+        self.assertEqual(push.validate_quiet_hours({"enabled": False, "start": "bad"}),
+                         {"enabled": False})
+        valid = push.validate_quiet_hours({"enabled": True, "start": "22:00", "end": "06:30",
+                                           "timezone": "Asia/Colombo", "allow_critical": False})
+        self.assertEqual(valid["start"], "22:00")
+        self.assertEqual(valid["end"], "06:30")
+        self.assertEqual(valid["timezone"], "Asia/Colombo")
+        self.assertFalse(valid["allow_critical"])
+        for bad in ({"enabled": True, "start": "24:00", "end": "06:00"},
+                    {"enabled": True, "start": "22:60", "end": "06:00"},
+                    {"enabled": True, "start": "22:00", "end": "06:00", "timezone": "Nowhere/Bad"},
+                    {"enabled": True, "start": "22:00", "end": "06:00", "allow_critical": "yes"},
+                    "not-an-object"):
+            with self.assertRaises(ValueError):
+                push.validate_quiet_hours(bad)
+        self.assertEqual(push.validate_categories({"chat": False, "alerts": True}),
+                         {"chat": False, "alerts": True})
+        for bad in ({"unknown": True}, {"chat": "no"}, "bad"):
+            with self.assertRaises(ValueError):
+                push.validate_categories(bad)
+
+    def test_quiet_hours_timezone_and_overnight(self):
+        pref = self.pref(quiet_hours={"enabled": True, "start": "22:00", "end": "06:00",
+                                      "timezone": "Asia/Colombo"}, timezone="Asia/Colombo")
+        # 20:00 UTC == 01:30 Asia/Colombo (inside 22:00-06:00 window).
+        inside = datetime(2026, 1, 1, 20, 0, tzinfo=timezone.utc)
+        outside = datetime(2026, 1, 1, 10, 0, tzinfo=timezone.utc)
+        self.assertTrue(push.quiet_hours_active(pref, inside))
+        self.assertFalse(push.quiet_hours_active(pref, outside))
+        disabled = self.pref(quiet_hours={"enabled": False})
+        self.assertFalse(push.quiet_hours_active(disabled, inside))
+        equal = self.pref(quiet_hours={"enabled": True, "start": "00:00", "end": "00:00"})
+        self.assertFalse(push.quiet_hours_active(equal, inside))
+
+    def test_suppression_reason_matrix(self):
+        alert = Notification(org_id=1, user_id=1, type="alert", title="Warning alert", body="low soil",
+                             severity="warning")
+        info_alert = Notification(org_id=1, user_id=1, type="alert", title="Info alert", body="note",
+                                  severity="info")
+        critical = Notification(org_id=1, user_id=1, type="alert", title="Critical alert", body="pump",
+                                severity="critical")
+        chat = Notification(org_id=1, user_id=1, type="chat.direct", title="Tea", body="hi", severity="info")
+        self.assertEqual(push.suppression_reason(None, alert), "push_disabled")
+        self.assertEqual(push.suppression_reason(self.pref(push_enabled=False), alert), "push_disabled")
+        self.assertEqual(push.suppression_reason(self.pref(categories={"alerts": False}), alert),
+                         "category_disabled")
+        self.assertEqual(push.suppression_reason(self.pref(alert_severity_min="warning"), info_alert),
+                         "severity_below_threshold")
+        self.assertIsNone(push.suppression_reason(self.pref(alert_severity_min="warning"), alert))
+        self.assertIsNone(push.suppression_reason(self.pref(alert_severity_min="critical"), chat))
+        quiet = {"enabled": True, "start": "22:00", "end": "06:00", "allow_critical": True}
+        late = datetime(2026, 1, 1, 23, 0, tzinfo=timezone.utc)
+        self.assertEqual(push.suppression_reason(self.pref(quiet_hours=quiet), alert, late), "quiet_hours")
+        self.assertIsNone(push.suppression_reason(self.pref(quiet_hours=quiet), critical, late))
+        no_break = {**quiet, "allow_critical": False}
+        self.assertEqual(push.suppression_reason(self.pref(quiet_hours=no_break), critical, late),
+                         "quiet_hours")
+
+    def test_push_payload_safe_preview_and_redaction(self):
+        chat = Notification(id=1, org_id=1, user_id=1, type="chat.direct", title="Alice",
+                            body="Call me at alice@example.com; pump is off", severity="info")
+        chat.resource_type, chat.resource_id = "conversation", 12
+        payload = push.build_push_payload(chat)
+        self.assertEqual(payload.title, "New message in TrustFarm")
+        self.assertEqual(payload.body, "Open TrustFarm to read your message.")
+        self.assertEqual(payload.url, "/app/chat")
+        self.assertNotIn("pump", payload.title + payload.body)
+        self.assertNotIn("alice@", payload.title + payload.body)
+        alert = Notification(id=2, org_id=1, user_id=1, type="alert", title="Soil warning — urgent check",
+                             body="Email ops@farm.example or call +94 77 123 4567 " + "x" * 400)
+        alert.severity, alert.resource_type, alert.resource_id = None, "alert", 5
+        payload = push.build_push_payload(alert)
+        self.assertEqual(payload.severity, "critical")
+        self.assertEqual(payload.category, "alerts")
+        self.assertEqual(payload.url, "/app/alerts")
+        self.assertIn("[redacted]", payload.body)
+        self.assertNotIn("ops@farm.example", payload.body)
+        self.assertLessEqual(len(payload.body), 220)
+        self.assertEqual(push.sanitize_preview(None, 10), "")
+        for source, category in (("alert.low_battery", "alerts"), ("chat.mention", "chat"),
+                                 ("task_assigned", "tasks"), ("work_order.updated", "work_orders"),
+                                 ("system.notice", "system")):
+            self.assertEqual(push.category_for_type(source), category)
+        self.assertEqual(push.channel_for_platform("web"), "web_push")
+        self.assertEqual(push.channel_for_platform("android"), "fcm")
+        self.assertEqual(push.channel_for_platform("ios"), "apns")
+        self.assertEqual(push.infer_severity("task_assigned", "new task", None), "info")
+        self.assertEqual(push.infer_severity("alert", "x", None), "warning")
+        self.assertEqual(push.infer_severity("system.notice", "Critical pump failure", None), "critical")
+        self.assertEqual(push.infer_severity("alert", "x", "critical"), "critical")
+        self.assertEqual(push.infer_severity("alert", "Critical pump failure", None), "warning")
+        self.assertIsNone(push._clean_error(None))
+        self.assertNotIn("supersecret", push._clean_error("Authorization: Bearer supersecret\nboom") or "")
 
 
 if __name__ == "__main__":

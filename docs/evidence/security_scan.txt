@@ -1,48 +1,137 @@
-TrustFarm INNOVA — security / secret / dependency scan evidence
-Date (UTC): 2026-12-24
-Scope: tracked + non-ignored untracked repository files, live HTTP security headers, web production dependency audit and built web bundle check.
-Tools not installed in this environment: gitleaks, trivy, bandit, semgrep, pip-audit, IaC/image scanners (not run).
-============================================================
---- custom high-signal secret/client/key scan ---
-scanned_files=290
+TrustFarm INNOVA — security / secret / dependency / container scan evidence
+Date (UTC): 2026-12-25
+Scope: tracked + non-ignored untracked repository files (exported to /tmp/tf-scan-tree excluding .env, .git and ignored build output), local built container images, live HTTP headers and runtime exposure of the local Compose stack.
+Tools executed: custom high-signal secret scan, gitleaks 8.30.1, trivy 0.77.0, bandit, semgrep 1.136.0, pip-audit, npm audit.
+Tools installed outside the repository for this audit: gitleaks/trivy binaries in /tmp/tf-sec-bin, semgrep venv in /tmp/tf-sec-semgrep, bandit/pip-audit venv in /tmp/tf-sec-tools (not committed).
+Result summary: no credential-shaped secrets found in the working tree or git history; 0 application dependency vulnerabilities in Python/npm/lockfile scans; 17 Low / 0 Medium / 0 High bandit findings; 1 semgrep WARNING (Web Push P-256 required by RFC 8291); 4 Trivy LOW Dockerfile HEALTHCHECK notes; container base-image OS package findings remain (see table) and are reported, not hidden.
+
+==========================================================================
+--- custom high-signal secret / client-key / firmware scan ---
+scanned_files=426 (302 text files; exported tree after final documentation edits)
 high_signal_secret_hits=0
+patterns: PEM private-key blocks, AWS AKIA keys, Google AIza keys, GitHub tokens, Slack tokens, Stripe live keys, JWT-like tokens
 tracked_dotenv=no
-local_dotenv_ignored=yes
+local_dotenv_ignored=yes (.gitignore:1)
 tracked_key_or_cert_files=0
 client_side_gemini_key_values=0
 client_side_gemini_env_name_mentions=1 (web/src/pages/Models.tsx)
-  note: mentions are UI warning copy instructing users never to supply the key client-side; no key value present.
-firmware_setInsecure_hits=0
+  note: UI warning copy instructing users never to supply the key client-side; no key value present.
+firmware_setInsecure_source_calls=0 (firmware/esp32/src, firmware/esp32/include)
+firmware_setInsecure_doc_mentions=1 (firmware/esp32/README.md explains that setInsecure() is never used)
 
---- npm audit --omit=dev (web/) ---
-found 0 vulnerabilities
-react-router versions:
-trustfarm-web@2.0.0 /Users/ridma/University/Icbt HD/innova/TrastFarm_innova2026/web
-└─┬ react-router-dom@7.18.8
-  └── react-router@7.18.8
+--- gitleaks 8.30.1 (default rules; narrow repo .gitleaks.toml allowlist) ---
+Command (directory): gitleaks dir /tmp/tf-scan-tree --config .gitleaks.toml --no-banner --redact --exit-code 1
+  Result: exit 0 — no leaks found (4.73 MB scanned, ~252 ms)
+Command (git history): gitleaks git . --config .gitleaks.toml --no-banner --redact --exit-code 1
+  Result: exit 0 — no leaks found (25 commits, 4.75 MB scanned, ~710 ms)
+Allowlist transparency: without .gitleaks.toml, gitleaks reported 3 generic-api-key false positives in
+historical documentation lines only (docs/evidence/clean_db_migration.txt lines 29/33 containing the public
+migration filename 005_auth_rls.sql; docs/TRUSTFARM_NEXT_PHASE.md historical line 2748 containing
+"MQTT connections, auth failures, publish/ingest rate"). The line-targeted regexes in .gitleaks.toml match
+only those two documentation strings; no path-wide or keyword-wide exemptions. Current working-tree wording
+was also adjusted where safe; the git-history occurrences remain due to no-history-rewrite policy.
 
+--- bandit (backend/app, ai_service) ---
+Command: bandit -r backend/app ai_service (tool venv /tmp/tf-sec-tools)
+Result: exit 1 due to Low findings only
+  Total lines of code: 9409
+  Total issues by severity: Low 17, Medium 0, High 0
+  Confidence: Medium 4, High 13
+  Low findings are B110 best-effort try/except/pass and B105 weak-password deny-list/token-blanking
+  constants; no Medium/High findings, no #nosec suppressions.
 
---- built web image bundle check ---
+--- semgrep 1.136.0 ---
+Command: semgrep scan --config p/security-audit --metrics off --json --output /tmp/tf_semgrep.json backend/app ai_service web/src
+Result: 101 rules, 84 targets, 1 finding (WARNING), 3 partial-parsing warnings, 0 high/critical findings
+Finding:
+  backend/app/push.py:379 python.cryptography.security.insufficient-ec-key-size
+  "SECP256R1 / P-256" — triaged as protocol-required: RFC 8291 Web Push aes128gcm mandates P-256 ECDH.
+  Not a vulnerability; cannot be replaced with P-384/P-521 without breaking Web Push.
+Partial parsing warnings (TypeScript parser limitation on JSX generic/type syntax, files still compiled by
+Vite/tsc): web/src/pages/Field.tsx, Landing.tsx, Overview.tsx. No blocking security finding.
+
+--- trivy 0.77.0 filesystem / lockfiles / IaC config ---
+Command: TRIVY_CACHE_DIR=/tmp/tf-trivy-cache trivy fs --scanners vuln,secret,misconfig /tmp/tf-scan-tree
+Result: exit 0
+  Lockfile dependency vulnerabilities: 0
+    ai_service/requirements.txt (pip) 0
+    backend/requirements.txt (pip) 0
+    mobile/ios/Podfile.lock (cocoapods) 0
+    mobile/macos/Podfile.lock (cocoapods) 0
+    mobile/pubspec.lock (pub) 0
+    web/package-lock.json (npm) 0
+  Secrets: 0
+  Misconfigurations: 4 LOW — DS-0026 "No HEALTHCHECK defined" in ai_service/Dockerfile, backend/Dockerfile,
+    tools/Dockerfile, web/Dockerfile. Compose defines healthchecks for db/mqtt/clamav/ai_service/backend/web
+    (image-level HEALTHCHECK is absent; tools/simulator is an optional demo-profile process, not a service).
+  `trivy config` detected the same 4 Dockerfile targets; docker-compose.yml was reviewed manually.
+
+--- trivy 0.77.0 container image scan (vuln,secret) ---
+All images scanned locally on 2026-12-25; counts are OS/base-image package findings from the Trivy DB
+(no application-dependency findings were reported in the project images; lockfile scans above are 0).
+Image                                      total  CRIT H  MED  LOW  UNK  secrets  note
+trustfarm_innova2026-backend:latest        220     0   53   79   69   19   0      3.12-slim base; 0 High fixable
+trustfarm_innova2026-web:latest             19     0    9    7    3    0   0      nginx:alpine base; all 19 fixable
+trustfarm_innova2026-ai_service:latest     227     0   56   82   70   19   0      3.12-slim base; 3 High fixable
+trustfarm_innova2026-simulator:latest      220     0   53   79   69   19   0      3.12-slim base; 0 High fixable
+clamav/clamav:stable                         24     0    3   12    9    0   0      upstream image (busybox/libcurl etc.)
+eclipse-mosquitto:2                         61     1   20   26   14    0   0      upstream image (brotli/busybox etc.)
+postgres:16                                730     2  189  330  182   27   1      upstream Debian base; 1 expected standard
+                                                                                 /etc/ssl/private/ssl-cert-snakeoil.key
+Honest interpretation: these are mutable-tag base-image package findings outside application code. They were
+not remediated in this phase (image digest pinning/rebuild-uptime policy and base-image refresh are deployment
+hardening actions; third-party images are outside this repo). The app Dockerfiles were hardened to run as
+non-root (backend/migrate uid 10001, web nginx user uid 101, tools uid 10001) and web/tools no longer show the
+trivy HIGH "root user" finding; remaining repo findings are LOW HEALTHCHECK notes above.
+
+--- dependency remediation and audits ---
+Python: backend/requirements.txt upgraded fastapi==0.168.4 (container resolves starlette 1.11.2, anyio 4.16.0,
+h2 4.4.1, hpack 4.2.0, dnspython 2.9.2, python-dotenv 1.2.4); added dnspython>=2.9.2, python-dotenv>=1.2.2;
+requirements-notify.txt adds cryptography>=42, h2>=4.4.1, hpack>=4.2.0. Container freeze saved (51 lines,
+/tmp/tf_final_freeze.txt; list not sensitive).
+pip-audit: both the resolved container freeze (--no-deps) and requirements files reported
+"No known vulnerabilities found" (FREEZE_EXIT=0, REQ_EXIT=0).
+npm audit --omit=dev in web/: found 0 vulnerabilities (fresh; react-router-dom 7.18.8, package-lock unchanged).
+Earlier remediation: react-router-dom 6.30.6 → 7.18.8 cleared 1 high + 1 moderate advisory; web rebuilt and
+browser audit repeated.
+
+--- live HTTP security headers ---
+web / (200):
+  Server: nginx
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: geolocation=(), microphone=(self), camera=(self), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Cache-Control: no-cache on index
+web /healthz: 200 ok with the same security headers
+backend GET /health (headers): server uvicorn; x-content-type-options nosniff; x-frame-options DENY;
+  referrer-policy no-referrer; permissions-policy geolocation=(), microphone=(self), camera=(self);
+  cross-origin-opener-policy same-origin; cache-control no-store (HEAD returns 405 because FastAPI route is GET)
+backend /ready: {"ok":true,"checks":{"database":{"ok":true},"mqtt_broker":{"ok":true,"enabled":true},"malware_scanner":{"ok":true,"enabled":true,"engine":"clamav"},"push_worker":{"ok":true,"enabled":true}}}
+
+--- built web bundle check ---
 AIza-pattern files in /usr/share/nginx/html: 0
 literal GEMINI_API_KEY occurrences in built assets: 2 (Models page warning copy only; no key value)
 
---- live HTTP headers: web / ---
-HTTP/1.1 200 OK
-Server: nginx
-X-Content-Type-Options: nosniff
-X-Frame-Options: DENY
-Referrer-Policy: strict-origin-when-cross-origin
-Permissions-Policy: geolocation=(), microphone=(self), camera=(self), payment=(), usb=()
-Cross-Origin-Opener-Policy: same-origin
-Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+--- runtime exposure and container identity ---
+backend container: uid=10001(trustfarm) gid=10001(trustfarm)
+web container: uid=101(nginx) gid=101(nginx); master/workers run as nginx
+published ports:
+  backend 8000/tcp -> 127.0.0.1:8000
+  web 8080/tcp -> 127.0.0.1:3000 (container runs non-root nginx on 8080)
+  ai_service 8001/tcp -> 127.0.0.1:8001
+  db 5432/tcp -> 127.0.0.1:5432
+  mqtt 1883/tcp -> 127.0.0.1:1883
+  clamav: no published host port (private Compose network only)
+Compose status: ai_service, backend, clamav, db, mqtt, web all running/healthy.
+Git hygiene: .env ignored and untracked; 0 tracked key/cert-like files (.pem/.key/.p12/.pfx/.jks/.keystore/.crt).
 
---- live HTTP headers: backend /health ---
-HTTP/1.1 200 OK
-server: uvicorn
-x-content-type-options: nosniff
-x-frame-options: DENY
-referrer-policy: no-referrer
-permissions-policy: geolocation=(), microphone=(self), camera=(self)
-
---- dependency remediation note ---
-Earlier npm audit reported 1 high + 1 moderate in react-router/react-router-dom 6.30.6 (open redirect/SSR hydration/ReDoS advisories). Upgraded react-router-dom to 7.18.8; rebuild and 6-engine browser audit repeated; final npm audit 0 vulnerabilities.
+--- remaining gaps / not executed ---
+- No independent penetration test or authenticated DAST run.
+- Trivy image findings above require base-image refresh/digest pinning and a rebuild cadence; third-party
+  ClamAV/Mosquitto/PostgreSQL images are upstream responsibilities but should be pinned and monitored.
+- Trivy config did not evaluate docker-compose.yml; compose settings were reviewed manually.
+- gitleaks allowlist is intentionally narrow for two historical documentation false positives.
+- No CI enforcement yet; scans were executed manually and evidence is committed here.

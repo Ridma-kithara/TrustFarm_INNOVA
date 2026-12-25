@@ -1,6 +1,6 @@
 TrustFarm INNOVA — smoke_test.py, two consecutive fresh runs
-Date (UTC): 2026-12-24
-Command: python3 tests/smoke_test.py (run 1, then run 2 after final Docker image rebuild/restart)
+Date (UTC): 2026-12-25
+Command: python3 tests/smoke_test.py (run 1, then run 2 against the final local Compose stack)
 ============================================================
 --- RUN 1 ---
 TrustFarm end-to-end smoke test
@@ -35,39 +35,6 @@ PASS  web serves the application shell
 
 ALL 28 CHECKS PASSED
 --- RUN 2 ---
-TrustFarm end-to-end smoke test
-PASS  backend /health responds
-PASS  AI service /health responds
-PASS  web entrypoint responds
-PASS  AI models are loaded
-PASS  unauthenticated API access is rejected
-PASS  invalid credentials are rejected
-PASS  seeded admin can sign in
-PASS  admin role is returned
-PASS  seeded farm exposes at least two zones
-PASS  account creation rejects an unknown farm
-PASS  admin can create a farmer account
-PASS  duplicate email is rejected
-PASS  admin can create an officer account
-PASS  new farmer can sign in
-PASS  farmer sees zones for the assigned farm
-PASS  farmer is blocked from admin endpoints
-PASS  officer sees zone health across the estate
-PASS  farmer is blocked from officer console API
-PASS  HTTP telemetry pipeline returns Green trust
-PASS  recommendation is generated
-PASS  energy decision is generated
-PASS  MQTT telemetry ingest works for Zone B
-PASS  sensor mismatch triggers a Red trust result
-PASS  irrigation advice pauses on untrusted data
-PASS  trust fault raises an alert
-PASS  fresh database contains all 8 schema tables
-PASS  all 4 telemetry indexes exist
-PASS  web serves the application shell
-
-ALL 28 CHECKS PASSED
-
---- FINAL POST-REBUILD RUN (after React Router 7.18.8 web image rebuild) ---
 TrustFarm end-to-end smoke test
 PASS  backend /health responds
 PASS  AI service /health responds

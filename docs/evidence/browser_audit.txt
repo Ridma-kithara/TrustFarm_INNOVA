@@ -1,25 +1,53 @@
-TrustFarm INNOVA — browser/UI/accessibility route audit (final web build)
-Date (UTC): 2026-12-24
-Tooling: temporary Playwright script outside repo; Chromium, WebKit and Firefox, desktop (1440x900) and mobile (390x844) = 6 runs
-Web build: final Docker image built with React Router 7.18.8 (npm audit 0 vulnerabilities)
-Scope: unauthenticated landing/login dark+light, auth as seeded admin, all 20 /app routes in dark then theme/language via UI, Sinhala nav/font, cross-tab theme+lang sync, chat/AGRO light-mode overflow, mobile bottom nav; excludes physical devices/AT.
-============================================================
-chromium desktop console: 0 pageErr: 0 failed: 0
-  checks: {"menuOpen":true,"lightTheme":"light","lightPersisted":["light","light"],"sinhala":["si","si","si","\"Manrope Variable\", Manrope, \"Noto Sans Sinhala\", \"Iskoola Pota\", \"Sinhala Sangam MN\", \"Sinhala MN\", \"Nirmala UI\", \"Isko"],"sinhalaNav":"මෙහෙයුම් |  | සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්","sinhalaOverflow":0,"tab2Sinhala":["light","si"],"crossTabLang":"en","chatOverflowLightEn":0,"agro":{"overflow":0,"title":"AGRO","prompts":0}}
-chromium mobile console: 0 pageErr: 0 failed: 0
-  checks: {"menuOpen":true,"lightTheme":"light","lightPersisted":["light","light"],"sinhala":["si","si","si","\"Manrope Variable\", Manrope, \"Noto Sans Sinhala\", \"Iskoola Pota\", \"Sinhala Sangam MN\", \"Sinhala MN\", \"Nirmala UI\", \"Isko"],"sinhalaNav":"මෙහෙයුම් |  | සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්","sinhalaOverflow":0,"tab2Sinhala":["light","si"],"crossTabLang":"en","chatOverflowLightEn":0,"mobileChatConvs":0,"mobileBackVisibleInitially":false,"agro":{"overflow":0,"title":"AGRO","prompts":0}}
-webkit desktop console: 0 pageErr: 0 failed: 0
-  checks: {"menuOpen":true,"lightTheme":"light","lightPersisted":["light","light"],"sinhala":["si","si","si","\"Manrope Variable\", Manrope, \"Noto Sans Sinhala\", \"Iskoola Pota\", \"Sinhala Sangam MN\", \"Sinhala MN\", \"Nirmala UI\", \"Isko"],"sinhalaNav":"මෙහෙයුම් |  | සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්","sinhalaOverflow":0,"tab2Sinhala":["light","si"],"crossTabLang":"en","chatOverflowLightEn":0,"agro":{"overflow":0,"title":"AGRO","prompts":0}}
-webkit mobile console: 0 pageErr: 0 failed: 0
-  checks: {"menuOpen":true,"lightTheme":"light","lightPersisted":["light","light"],"sinhala":["si","si","si","\"Manrope Variable\", Manrope, \"Noto Sans Sinhala\", \"Iskoola Pota\", \"Sinhala Sangam MN\", \"Sinhala MN\", \"Nirmala UI\", \"Isko"],"sinhalaNav":"මෙහෙයුම් |  | සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්","sinhalaOverflow":0,"tab2Sinhala":["light","si"],"crossTabLang":"en","chatOverflowLightEn":0,"mobileChatConvs":0,"mobileBackVisibleInitially":false,"agro":{"overflow":0,"title":"AGRO","prompts":0}}
-firefox desktop console: 0 pageErr: 0 failed: 0
-  checks: {"menuOpen":true,"lightTheme":"light","lightPersisted":["light","light"],"sinhala":["si","si","si","\"Manrope Variable\", \"Manrope\", \"Noto Sans Sinhala\", \"Iskoola Pota\", \"Sinhala Sangam MN\", \"Sinhala MN\", \"Nirmala UI\", \"Is"],"sinhalaNav":"මෙහෙයුම් |  | සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්","sinhalaOverflow":0,"tab2Sinhala":["light","si"],"crossTabLang":"en","chatOverflowLightEn":0,"agro":{"overflow":0,"title":"AGRO","prompts":0}}
-firefox mobile console: 0 pageErr: 0 failed: 0
-  checks: {"menuOpen":true,"lightTheme":"light","lightPersisted":["light","light"],"sinhala":["si","si","si","\"Manrope Variable\", \"Manrope\", \"Noto Sans Sinhala\", \"Iskoola Pota\", \"Sinhala Sangam MN\", \"Sinhala MN\", \"Nirmala UI\", \"Is"],"sinhalaNav":"මෙහෙයුම් |  | සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්","sinhalaOverflow":0,"tab2Sinhala":["light","si"],"crossTabLang":"en","chatOverflowLightEn":0,"mobileChatConvs":0,"mobileBackVisibleInitially":false,"agro":{"overflow":0,"title":"AGRO","prompts":0}}
+TrustFarm INNOVA — browser/UI/accessibility route audit (fresh)
+Date (UTC): 2026-12-25T02:19:04Z
+Tooling: Playwright (Chromium, WebKit, Firefox) desktop 1440x900 + mobile 390x844 = 6 runs.
+Scope: public landing/login, authenticated seeded admin across 20 /app routes, theme/light persistence,
+Sinhala language switch, Settings notifications/push UI against live API, disposable QA chat tenant with group
+participants dialog, reaction, reply, voice call overlay + hangup. Automated headless browsers only; excludes
+physical iPhone/iPad/Android devices and assistive-technology manual testing.
+================================================================================================
+chromium desktop (1440x900) duration=36474ms routes=22
+  totals: {"consoleErrors":0,"pageErrors":0,"requestFailed":0,"serverErrors":0}
+  overflow>0: none | unnamed>0: none
+  theme/light: {"theme":"light","mode":"light","stored":"light"} | sinhala: {"lang":"si","dataLang":"si","stored":"si","overflow":0,"nav":"සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්ටරි | AGRO | කණ්ඩායම් කතාබහ | වාර්තා සහ අපනයන | පුද්ගලයන් සහ ප්‍රවේශය | විගණන වාර්තාව"}
+  restored: {"lang":"en","stored":"en"} | light overflow chat=0 assistant=0
+  settings push UI: providers="Registered push providers: web: not configured · android: not configured · ios: not configured. Worker: running." switches=9 registerDisabled=true warning=true quietInputs=true quietReverted=true
+  push preference interaction: {"putStatus":200,"restorePutStatus":200,"before":false,"after":true,"restored":false,"toggledPersisted":true,"restoredToOriginal":true}
+  chat QA flow: {"ok":true,"conversationRendered":true,"historyRendered":true,"callButtonsEnabled":true,"participantsDialog":{"groupNameVisible":true,"memberVisible":true,"addControlVisible":true},"reactionVisible":true,"reply":{"sent":true,"quoteVisible":true},"callOverlayShown":true,"callOverlayMediaNote":"No TURN relay is configured. Calls work on the same network or with STUN traversal; some networks will fail. WebRTC transport security applies. No end-to-end encryption is claimed.","callEnded":true}
+chromium mobile (390x844) duration=26487ms routes=22
+  totals: {"consoleErrors":0,"pageErrors":0,"requestFailed":0,"serverErrors":0}
+  overflow>0: none | unnamed>0: none
+  theme/light: {"theme":"light","mode":"light","stored":"light"} | sinhala: {"lang":"si","dataLang":"si","stored":"si","overflow":0,"nav":"සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්ටරි | AGRO | කණ්ඩායම් කතාබහ | වාර්තා සහ අපනයන | පුද්ගලයන් සහ ප්‍රවේශය | විගණන වාර්තාව"}
+  restored: {"lang":"en","stored":"en"} | light overflow chat=0 assistant=0
+  settings push UI: providers="Registered push providers: web: not configured · android: not configured · ios: not configured. Worker: running." switches=9 registerDisabled=true warning=true quietInputs=true quietReverted=true
+webkit desktop (1440x900) duration=28803ms routes=22
+  totals: {"consoleErrors":0,"pageErrors":0,"requestFailed":0,"serverErrors":0}
+  overflow>0: none | unnamed>0: none
+  theme/light: {"theme":"light","mode":"light","stored":"light"} | sinhala: {"lang":"si","dataLang":"si","stored":"si","overflow":0,"nav":"සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්ටරි | AGRO | කණ්ඩායම් කතාබහ | වාර්තා සහ අපනයන | පුද්ගලයන් සහ ප්‍රවේශය | විගණන වාර්තාව"}
+  restored: {"lang":"en","stored":"en"} | light overflow chat=0 assistant=0
+  settings push UI: providers="Registered push providers: web: not configured · android: not configured · ios: not configured. Worker: running." switches=9 registerDisabled=true warning=false quietInputs=true quietReverted=true
+webkit mobile (390x844) duration=28668ms routes=22
+  totals: {"consoleErrors":0,"pageErrors":0,"requestFailed":0,"serverErrors":0}
+  overflow>0: none | unnamed>0: none
+  theme/light: {"theme":"light","mode":"light","stored":"light"} | sinhala: {"lang":"si","dataLang":"si","stored":"si","overflow":0,"nav":"සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්ටරි | AGRO | කණ්ඩායම් කතාබහ | වාර්තා සහ අපනයන | පුද්ගලයන් සහ ප්‍රවේශය | විගණන වාර්තාව"}
+  restored: {"lang":"en","stored":"en"} | light overflow chat=0 assistant=0
+  settings push UI: providers="Registered push providers: web: not configured · android: not configured · ios: not configured. Worker: running." switches=9 registerDisabled=true warning=false quietInputs=true quietReverted=true
+firefox desktop (1440x900) duration=31209ms routes=22
+  totals: {"consoleErrors":0,"pageErrors":0,"requestFailed":0,"serverErrors":0}
+  overflow>0: none | unnamed>0: none
+  theme/light: {"theme":"light","mode":"light","stored":"light"} | sinhala: {"lang":"si","dataLang":"si","stored":"si","overflow":0,"nav":"සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්ටරි | AGRO | කණ්ඩායම් කතාබහ | වාර්තා සහ අපනයන | පුද්ගලයන් සහ ප්‍රවේශය | විගණන වාර්තාව"}
+  restored: {"lang":"en","stored":"en"} | light overflow chat=0 assistant=0
+  settings push UI: providers="Registered push providers: web: not configured · android: not configured · ios: not configured. Worker: running." switches=9 registerDisabled=true warning=true quietInputs=true quietReverted=true
+firefox mobile (390x844) duration=30177ms routes=22
+  totals: {"consoleErrors":0,"pageErrors":0,"requestFailed":0,"serverErrors":0}
+  overflow>0: none | unnamed>0: none
+  theme/light: {"theme":"light","mode":"light","stored":"light"} | sinhala: {"lang":"si","dataLang":"si","stored":"si","overflow":0,"nav":"සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්ටරි | AGRO | කණ්ඩායම් කතාබහ | වාර්තා සහ අපනයන | පුද්ගලයන් සහ ප්‍රවේශය | විගණන වාර්තාව"}
+  restored: {"lang":"en","stored":"en"} | light overflow chat=0 assistant=0
+  settings push UI: providers="Registered push providers: web: not configured · android: not configured · ios: not configured. Worker: running." switches=9 registerDisabled=true warning=true quietInputs=true quietReverted=true
 
-SUMMARY: 6/6 runs completed; consoleErrors=0, pageErrors=0, failedRequests=0;
-21 URLs per run (landing, login, 20 /app routes) with zero horizontal overflow and zero unnamed interactive controls;
-theme light persisted and cross-tab synced; Sinhala html lang/data-lang/localStorage all 'si';
-chat/AGRO light overflow 0; mobile chat list empty in seeded demo state (0 conversations) and AGRO prompt suggestions 0 in this seeded state (empty/disabled tenant);
-customer routes shown for seeded customer membership (platform-only routes render access-guard screens);
-full per-run JSON in docs/evidence/browser_audit_results.json.
+SUMMARY: 6 runs completed; routes checked=132, overflow>0 routes=0, unnamed-control routes=0; consoleErrors=0, pageErrors=0, requestFailed=0, serverErrors=0
+Full per-run JSON in docs/evidence/browser_audit_results.json.
+Notes: Web Push registration button is intentionally disabled while server VAPID/FCM/APNs credentials are absent;
+Settings provider text and disabled state reflect the live unconfigured backend. The chat QA flow runs in automated
+headless Chromium only (group participants dialog, reaction API, reply+quote, call overlay/hangup against the live
+signalling backend). No microphone/camera hardware, remote peer, NAT traversal or physical mobile call is verified.

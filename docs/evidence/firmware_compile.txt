@@ -1,29 +1,44 @@
-TrustFarm INNOVA — ESP32 firmware compile verification (evidence only; NOT hardware-tested)
+TrustFarm INNOVA — ESP32 firmware clean compile verification (evidence only; NOT hardware-tested)
 =========================================================================================
-Date (UTC): 2026-12-24
+Date (UTC): 2026-12-25
 Working directory: firmware/esp32
-Toolchain: PlatformIO Core 6.2.0 (venv at /tmp/tf-pio-venv), environment esp32dev
-Command: /tmp/tf-pio-venv/bin/pio run
+Toolchain: PlatformIO Core (venv at /tmp/tf-pio-venv), environment esp32dev
+Commands: /tmp/tf-pio-venv/bin/pio run -t clean; /tmp/tf-pio-venv/bin/pio run
 
-Result: SUCCESS
-- Full clean compile earlier in this session: [SUCCESS] Took 685.78 seconds
-- Incremental re-verification immediately before this record: [SUCCESS] Took 2.15 seconds
-- Platform packages reported: framework-arduinoespressif32 @ 4.40000.0 (4.0.0),
-  toolchain-xtensa-esp32-elf @ 15.2.0+20251204, esptool @ 5.4.0
-- Libraries resolved: PubSubClient 2.8.0, ArduinoJson 7.4.3, DHT sensor library 1.4.7,
-  Adafruit Unified Sensor 1.2.0, Adafruit INA219 1.2.3, Preferences 4.0.0,
-  WiFi 4.0.0, NetworkClientSecure 4.0.0
+Result: SUCCESS (full clean rebuild)
+- Compile time recorded by PlatformIO: 23.11 seconds
 - Memory usage (PlatformIO): RAM 16.0% (52564 / 327680 bytes);
   Flash 77.8% (1020219 / 1310720 bytes)
 - Build output: .pio/build/esp32dev/firmware.bin (1032320 bytes)
-  SHA-256 5e048e9a7c6a6a764780c35bb1ed71257bc1f80a708674680eade5ac8393c3d4
+  SHA-256 e704ac796aa20f88569738d64fefa2f0378764d8018c5fe692ed88455c74b517
+- Key build tail:
+  Compiling .pio/build/esp32dev/FrameworkArduino/main.cpp.o
+  Compiling .pio/build/esp32dev/FrameworkArduino/stdlib_noniso.c.o
+  Compiling .pio/build/esp32dev/FrameworkArduino/wiring_pulse.c.o
+  Compiling .pio/build/esp32dev/FrameworkArduino/wiring_shift.c.o
+  Archiving .pio/build/esp32dev/libFrameworkArduino.a
+  Indexing .pio/build/esp32dev/libFrameworkArduino.a
+  Linking .pio/build/esp32dev/firmware.elf
+  Retrieving maximum program size .pio/build/esp32dev/firmware.elf
+  Checking size .pio/build/esp32dev/firmware.elf
+  Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+  RAM:   [==        ]  16.0% (used 52564 bytes from 327680 bytes)
+  Flash: [========  ]  77.8% (used 1020219 bytes from 1310720 bytes)
+  Building .pio/build/esp32dev/firmware.bin
+  esptool v5.4.0
+  Creating ESP32 image...
+  Merged 3 ELF sections.
+  Successfully created ESP32 image.
+  ========================= [SUCCESS] Took 23.11 seconds =========================
+
 - `.pio/` is git-ignored and was not committed.
 
 Scope and limitations
 ---------------------
-This evidence proves the ESP32 source compiles for the esp32dev target with the pinned
-platformio.ini dependencies. No board was attached, nothing was flashed, and no hardware-
-in-the-loop (HIL), sensor calibration, field connectivity, power/battery or soak test was
-executed. MQTT payload schema was verified against backend tests on the host (iot_test.py),
-not over the air from an ESP32. TLS on the broker is not configured by default in Compose;
-see mosquitto/conf.d/README.md and firmware/esp32/README.md before any field pilot.
+This evidence proves the ESP32 source compiles from clean for the esp32dev target with the
+pinned platformio.ini dependencies. No board was attached, nothing was flashed, and no
+hardware-in-the-loop (HIL), sensor calibration, field connectivity, power/battery or soak
+test was executed. MQTT payload schema was verified against backend tests on the host
+(iot_test.py), not over the air from an ESP32. TLS on the broker is not configured by
+default in Compose; see mosquitto/conf.d/README.md and firmware/esp32/README.md before any
+field pilot.

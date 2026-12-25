@@ -1,3 +1,8 @@
+TrustFarm INNOVA — IoT/MQTT integration suite (fresh, live Compose stack)
+Date (UTC): 2026-12-25
+Command: python3 tests/iot_test.py
+Scope: device inventory, provisioning claim, MQTT dynsec credentials/ACL, telemetry, trust/advice, replay/DLQ, isolation.
+============================================================
   PASS 001 pre-test synthetic QA cleanup
   PASS 002 synthetic tenants ready
   PASS 003 platform device inventory registration and validation

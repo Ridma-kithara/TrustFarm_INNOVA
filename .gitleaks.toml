@@ -1,0 +1,13 @@
+title = "TrustFarm INNOVA gitleaks configuration"
+
+# Extend the upstream default ruleset. Do not add broad path or keyword exemptions.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Two confirmed non-secret false positives already present in git history: the public migration filename 005_auth_rls.sql in historical evidence logs, and public monitoring wording in a historical proposal. Both regexes are line-targeted and match documentation text only."
+regexTarget = "line"
+regexes = [
+  '''005_auth_rls\.sql''',
+  '''MQTT connections, auth failures, publish/ingest rate''',
+]

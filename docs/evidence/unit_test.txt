@@ -1,3 +1,8 @@
+TrustFarm INNOVA — backend unit tests (fresh, final local backend image)
+Date (UTC): 2026-12-25
+Command: docker compose exec -T backend python - < tests/unit_test.py
+Scope: deterministic AGRO guardrails, payload validation, push crypto/preferences/delivery, scanner/push helpers.
+============================================================
 test_deterministic_answer_does_not_invent_stale_values (__main__.AssistantGuardrailTests.test_deterministic_answer_does_not_invent_stale_values) ... ok
 test_deterministic_answer_uses_authorised_context_only (__main__.AssistantGuardrailTests.test_deterministic_answer_uses_authorised_context_only) ... ok
 test_deterministic_answer_without_zones (__main__.AssistantGuardrailTests.test_deterministic_answer_without_zones) ... ok
@@ -26,8 +31,18 @@ test_requires_core_soil_measurement (__main__.MeasurementValidationTests.test_re
 test_valid_measurements_are_rounded (__main__.MeasurementValidationTests.test_valid_measurements_are_rounded) ... ok
 test_strong_production_config_passes (__main__.ProductionSecretValidationTests.test_strong_production_config_passes) ... ok
 test_weak_production_configs_are_refused (__main__.ProductionSecretValidationTests.test_weak_production_configs_are_refused) ... ok
+test_apns_provider_status_mapping (__main__.PushCryptoAndProviderTests.test_apns_provider_status_mapping) ... ok
+test_encrypt_web_push_rejects_bad_auth_length (__main__.PushCryptoAndProviderTests.test_encrypt_web_push_rejects_bad_auth_length) ... ok
+test_encrypt_web_push_roundtrip_rfc8291 (__main__.PushCryptoAndProviderTests.test_encrypt_web_push_roundtrip_rfc8291) ... ok
+test_fcm_provider_status_mapping (__main__.PushCryptoAndProviderTests.test_fcm_provider_status_mapping) ... ok
+test_vapid_request_headers_and_decryptable_body (__main__.PushCryptoAndProviderTests.test_vapid_request_headers_and_decryptable_body) ... ok
+test_webpush_provider_status_mapping (__main__.PushCryptoAndProviderTests.test_webpush_provider_status_mapping) ... ok
+test_push_payload_safe_preview_and_redaction (__main__.PushPreferenceAndPayloadTests.test_push_payload_safe_preview_and_redaction) ... ok
+test_quiet_hours_timezone_and_overnight (__main__.PushPreferenceAndPayloadTests.test_quiet_hours_timezone_and_overnight) ... ok
+test_suppression_reason_matrix (__main__.PushPreferenceAndPayloadTests.test_suppression_reason_matrix) ... ok
+test_validate_quiet_hours_and_categories (__main__.PushPreferenceAndPayloadTests.test_validate_quiet_hours_and_categories) ... ok
 
 ----------------------------------------------------------------------
-Ran 23 tests in 1.653s
+Ran 33 tests in 1.708s
 
 OK

@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import sys
+import time
 import traceback
 import urllib.error
 import urllib.parse
@@ -22,6 +24,7 @@ PNG_1X1 = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZlGQAAAAASUVORK5CYII=")
 WEBM_STUB = b"\x1aE\xdf\xa3" + b"\x00" * 64
 MP4_STUB = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64
+EICAR = b"X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
 
 
 def ok(label: str, detail: str = ""):
@@ -247,7 +250,8 @@ def run():
     assert code == 201, (code, att_msg)
     assert att_msg["kind"] == "image" and len(att_msg["attachments"]) == 1
     att = att_msg["attachments"][0]
-    assert att["mime"] == "image/png" and att["scan_status"] == "unscanned"
+    assert att["mime"] == "image/png" and att["scan_status"] == "clean", att
+    assert att["scan_engine"] == "clamav" and att["scanned_at"], att
     assert att["filename"] == "zone.png" and att["checksum"]
     dcode, body, headers, _ = raw_request("GET", f"/attachments/{att['id']}", None, m_tok)
     assert dcode == 200 and body == PNG_1X1
@@ -285,7 +289,136 @@ def run():
     assert after_del == 404, "deleted message attachment is unavailable"
     code, _, _, _ = upload(v_tok, group["id"], PNG_1X1, "image/png", filename="ro.png", kind="image")
     assert code == 403, "readonly viewer cannot upload"
-    ok("media: magic-byte validation, voice notes, authenticated download, access isolation, deletion")
+    # Malware scanning: EICAR is rejected before storage, quarantined and audited.
+    e_code, e_body, _, _ = upload(a_tok, direct["id"], EICAR, "text/plain; charset=utf-8",
+                                  filename="eicar.txt", kind="file", caption="eicar-probe",
+                                  client_msg_id="eicar-1")
+    assert e_code == 422 and "quarantined" in str(e_body).lower(), (e_code, e_body)
+    qrows = owner_exec({"sql": (
+        "SELECT count(*) AS n FROM upload_quarantine WHERE org_id = :org "
+        "AND signature ILIKE '%eicar%' AND status = 'quarantined'"), "params": {"org": tenant["id"]}})
+    assert qrows["results"][0]["rows"][0]["n"] >= 1, qrows
+    qa = owner_exec({"sql": (
+        "SELECT count(*) AS n FROM audit_logs WHERE org_id = :org "
+        "AND action = 'message.attachment_quarantined'"), "params": {"org": tenant["id"]}})
+    assert qa["results"][0]["rows"][0]["n"] >= 1, qa
+    msgs_after_eicar = expect(call("GET", f"/conversations/{direct['id']}/messages?limit=100", token=a_tok),
+                              200, "messages after EICAR")
+    msg_items = msgs_after_eicar["items"] if isinstance(msgs_after_eicar, dict) else msgs_after_eicar
+    assert not any("eicar-probe" in (m.get("body") or "") for m in msg_items)
+    # A non-clean attachment row is never downloadable while fail-closed is enabled.
+    owner_exec({"sql": "UPDATE attachments SET scan_status = 'pending' WHERE id = :aid",
+                "params": {"aid": vatt["id"]}})
+    blocked_code, _, _, _ = raw_request("GET", f"/attachments/{vatt['id']}", None, m_tok)
+    assert blocked_code == 409, f"unscanned attachment download must be blocked, got {blocked_code}"
+    owner_exec({"sql": "UPDATE attachments SET scan_status = 'clean' WHERE id = :aid",
+                "params": {"aid": vatt["id"]}})
+    ok("media: magic validation, ClamAV clean scan, quarantine/EICAR rejection, download guard, isolation, deletion")
+
+    # Push architecture: registry, preferences, tenant isolation, queue suppression and async worker.
+    pcfg = expect(call("GET", "/push/config", token=m_tok), 200, "push config")
+    assert set(pcfg["platforms"]) >= {"web", "android", "ios"} and "vapid_public_key" in pcfg["web_push"]
+    assert "vapid_private_key" not in json.dumps(pcfg) and "fcm_service_account" not in json.dumps(pcfg)
+    assert isinstance(pcfg["worker_running"], bool)
+    p256dh = base64.urlsafe_b64encode(os.urandom(65)).decode().rstrip("=")
+    auth_secret = base64.urlsafe_b64encode(os.urandom(16)).decode().rstrip("=")
+    endpoint = "https://push.example.invalid/send/" + "a" * 24
+    bad_http = expect(call("POST", "/push/devices", {
+        "platform": "web", "token": "http://insecure.example/x", "p256dh": p256dh, "auth": auth_secret},
+        token=m_tok), 400, "web push requires https endpoint")
+    assert "https" in str(bad_http["detail"]).lower()
+    expect(call("POST", "/push/devices", {
+        "platform": "web", "token": endpoint}, token=m_tok), 400,
+        "web push requires subscription keys")
+    expect(call("POST", "/push/devices", {
+        "platform": "web", "token": endpoint, "p256dh": p256dh}, token=m_tok), 400,
+        "web push missing auth key rejected")
+    expect(call("POST", "/push/devices", {
+        "platform": "web", "token": endpoint, "p256dh": p256dh, "auth": "short"},
+        token=m_tok), 400, "too-short auth key rejected")
+    reg = expect(call("POST", "/push/devices", {
+        "platform": "web", "token": endpoint, "p256dh": p256dh, "auth": auth_secret,
+        "device_name": "QA Browser", "locale": "en", "timezone": "Asia/Colombo"}, token=m_tok),
+        201, "register web push device")
+    blob = json.dumps(reg)
+    assert reg["platform"] == "web" and reg["device_name"] == "QA Browser" and reg["created"] is True
+    assert endpoint not in blob and p256dh not in blob and auth_secret not in blob, blob
+    reg2 = expect(call("POST", "/push/devices", {
+        "platform": "web", "token": endpoint, "p256dh": p256dh, "auth": auth_secret,
+        "device_name": "QA Browser Updated"}, token=m_tok), 201, "refresh same device token")
+    assert reg2["created"] is False and reg2["id"] == reg["id"]
+    devs = expect(call("GET", "/push/devices", token=m_tok), 200, "list push devices")
+    assert any(d["id"] == reg["id"] for d in devs["items"]) and devs["active"] >= 1
+    assert endpoint not in json.dumps(devs) and all("token" not in d for d in devs["items"])
+    assert all(d["id"] != reg["id"] for d in expect(call("GET", "/push/devices", token=v_tok), 200,
+                                                    "other user devices")["items"])
+    # Nested/advanced preference validation.
+    for bad_pref, label in [
+        ({"categories": {"not_a_category": True}}, "unknown category"),
+        ({"quiet_hours": {"enabled": True, "start": "25:00", "end": "06:00"}}, "invalid quiet start"),
+        ({"timezone": "Mars/Olympus"}, "invalid timezone"),
+    ]:
+        body = {"alert_severity_min": "warning", "quiet_hours": {}, "email_enabled": False,
+                "push_enabled": True, "sms_enabled": False, **bad_pref}
+        expect(call("PUT", "/notifications/preferences", body, token=m_tok), 400, label)
+    prefs_ok = expect(call("PUT", "/notifications/preferences", {
+        "alert_severity_min": "info",
+        "quiet_hours": {"enabled": True, "start": "22:00", "end": "06:00", "timezone": "Asia/Colombo",
+                        "allow_critical": True},
+        "email_enabled": False, "push_enabled": True, "sms_enabled": False,
+        "categories": {"alerts": True, "tasks": True, "work_orders": True, "chat": False, "system": True},
+        "timezone": "Asia/Colombo"}, token=m_tok), 200, "save advanced notification preferences")
+    assert prefs_ok["categories"]["chat"] is False and prefs_ok["timezone"] == "Asia/Colombo"
+    assert prefs_ok["quiet_hours"]["enabled"] is True and prefs_ok["quiet_hours"]["start"] == "22:00"
+    # Direct message to member queue: muted chat category records suppressed delivery immediately.
+    def deliveries_for(uid):
+        return owner_exec({"sql": (
+            "SELECT d.id, d.status, d.last_error, d.channel, d.device_id FROM notification_deliveries d "
+            "JOIN notifications n ON n.id = d.notification_id "
+            "WHERE d.org_id = :org AND n.user_id = :uid AND d.device_id = :did ORDER BY d.id DESC LIMIT 5"),
+            "params": {"org": tenant["id"], "uid": uid, "did": reg["id"]}})["results"][0]["rows"]
+    expect(call("POST", f"/conversations/{direct['id']}/messages", {
+        "body": "push-suppressed-probe", "client_msg_id": "push-supp-1"}, token=a_tok), 201, "send muted probe")
+    rows = deliveries_for(member_id)
+    assert rows and any(r["status"] == "suppressed" and r["last_error"] == "category_disabled" for r in rows), rows
+    expect(call("PUT", "/notifications/preferences", {
+        "alert_severity_min": "info",
+        "quiet_hours": {"enabled": False}, "email_enabled": False, "push_enabled": True, "sms_enabled": False,
+        "categories": {"alerts": True, "tasks": True, "work_orders": True, "chat": True, "system": True},
+        "timezone": "Asia/Colombo"}, token=m_tok), 200, "enable chat push category")
+    expect(call("POST", f"/conversations/{direct['id']}/messages", {
+        "body": "push-worker-probe", "client_msg_id": "push-queue-1"}, token=a_tok), 201, "send push probe")
+    rows = deliveries_for(member_id)
+    assert rows, "push delivery row should be queued for active device"
+    newest = rows[0]
+    # Worker runs every 5s. With no VAPID/FCM/APNs credentials, it must record not_configured
+    # instead of claiming a send; with configured fake providers, tests/push_probe.py verifies sends.
+    deadline = time.time() + 12
+    status = newest["status"]
+    while time.time() < deadline and status in ("queued", "retry"):
+        time.sleep(0.7)
+        got = [r for r in deliveries_for(member_id) if r["id"] == newest["id"]]
+        if got:
+            status = got[0]["status"]
+    configured_web = bool(pcfg["web_push"]["enabled"])
+    if configured_web:
+        assert status in ("sent", "retry", "invalid_token", "failed"), (status, newest)
+    else:
+        assert status == "not_configured", (status, newest)
+        assert newest["channel"] == "web_push"
+    pstatus = expect(call("GET", "/platform/push/status", token=p_tok), 200, "platform push status")
+    assert "runtime" in pstatus and "deliveries_by_status" in pstatus
+    assert endpoint not in json.dumps(pstatus)
+    expect(call("GET", "/platform/push/status", token=m_tok), 403, "customer cannot read platform push status")
+    expect(call("DELETE", f"/push/devices/{reg['id']}", token=m_tok), 200, "revoke own push device")
+    devs_after = expect(call("GET", "/push/devices", token=m_tok), 200, "devices after revoke")
+    revoked = next(d for d in devs_after["items"] if d["id"] == reg["id"])
+    assert revoked["revoked"] is True and revoked["enabled"] is False
+    # Replay a fresh synthetic delivery through the real worker with fake providers (persisted state machine).
+    probe = _compose_exec_probe("push_probe.py", {
+        "org_id": tenant["id"], "user_id": member_id, "other_user_id": viewer_id}, timeout=90)
+    assert probe.get("ok") is True, probe
+    ok("push: device registry, prefs/categories/quiet hours, tenant isolation, worker states, invalid cleanup")
 
     # Calls: signalling lifecycle, ICE config honesty, single active call per conversation.
     ice = expect(call("GET", "/chat/ice-config", token=m_tok), 200, "ice config")
@@ -337,6 +470,11 @@ def run():
            "B cannot delete A message")
     b_code, _, _, _ = raw_request("GET", f"/attachments/{vatt['id']}", None, b_tok)
     assert b_code == 404, "B cannot download A attachment"
+    expect(call("DELETE", f"/push/devices/{reg['id']}", token=b_tok), 404, "tenant B cannot revoke A push device")
+    expect(call("GET", "/push/config", token=b_tok), 200, "B push config")
+    b_devs = expect(call("GET", "/push/devices", token=b_tok), 200, "B push devices")
+    assert all(d["id"] != reg["id"] for d in b_devs["items"]), "B must not see A devices"
+    assert b_devs["active"] == 0
     assert expect(call("GET", "/chat/search?q=before%20noon", token=b_tok), 200, "B search") == []
     assert expect(call("GET", "/chat/starred", token=b_tok), 200, "B starred") == []
     expect(call("POST", "/chat/contacts", {}, token=b_tok), 405, "contacts is read-only")
@@ -345,7 +483,7 @@ def run():
            400, "B cannot add A member")
     rls = owner_exec(
         "DO $$ DECLARE t TEXT; BEGIN "
-        "FOREACH t IN ARRAY ARRAY['message_reactions','message_stars','conversation_pins','call_sessions','call_participants'] LOOP "
+        "FOREACH t IN ARRAY ARRAY['message_reactions','message_stars','conversation_pins','call_sessions','call_participants','push_devices','upload_quarantine'] LOOP "
         "IF NOT EXISTS (SELECT 1 FROM pg_class WHERE relname=t AND relrowsecurity AND relforcerowsecurity) THEN "
         "RAISE EXCEPTION 'RLS missing on %', t; END IF; END LOOP; END $$;")
     assert rls is not None

@@ -1,1220 +1,1789 @@
-[
-  {
-    "engine": "chromium",
-    "viewport": "desktop",
-    "consoleErrors": [],
-    "pageErrors": [],
-    "failedRequests": [],
-    "routes": {
-      "/": {
-        "overflow": 0,
-        "title": "TrustFarm INNOVA — Trust-gated farm intelligence",
-        "h1": "Field data you can act on — only when it can be trusted.",
-        "theme": "dark",
-        "lang": "en"
-      },
-      "/app": {
-        "overflow": 0,
-        "title": "Overview · TrustFarm INNOVA",
-        "h1": "Field overview",
-        "textLen": 2289,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/farms": {
-        "overflow": 0,
-        "title": "Farms & zones · TrustFarm INNOVA",
-        "h1": "Farms & zones",
-        "textLen": 1549,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/field": {
-        "overflow": 0,
-        "title": "Field monitor · TrustFarm INNOVA",
-        "h1": "Field monitor",
-        "textLen": 2788,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/alerts": {
-        "overflow": 0,
-        "title": "Alerts · TrustFarm INNOVA",
-        "h1": "Alerts",
-        "textLen": 2415,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/tasks": {
-        "overflow": 0,
-        "title": "Tasks & work · TrustFarm INNOVA",
-        "h1": "Tasks & work orders",
-        "textLen": 734,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/devices": {
-        "overflow": 0,
-        "title": "Devices · TrustFarm INNOVA",
-        "h1": "Devices",
-        "textLen": 1372,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/crops": {
-        "overflow": 0,
-        "title": "Crops & inventory · TrustFarm INNOVA",
-        "h1": "Crops & inventory",
-        "textLen": 1170,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/assistant": {
-        "overflow": 0,
-        "title": "AGRO · TrustFarm INNOVA",
-        "h1": "AGRO",
-        "textLen": 1341,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/chat": {
-        "overflow": 0,
-        "title": "Team chat · TrustFarm INNOVA",
-        "h1": "Team chat",
-        "textLen": 917,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/reports": {
-        "overflow": 0,
-        "title": "Reports & exports · TrustFarm INNOVA",
-        "h1": "Reports & exports",
-        "textLen": 2340,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/people": {
-        "overflow": 0,
-        "title": "People & access · TrustFarm INNOVA",
-        "h1": "People & access",
-        "textLen": 1341,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/audit": {
-        "overflow": 0,
-        "title": "Audit trail · TrustFarm INNOVA",
-        "h1": "Audit trail",
-        "textLen": 2797,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/support": {
-        "overflow": 0,
-        "title": "Support · TrustFarm INNOVA",
-        "h1": "Support tickets",
-        "textLen": 1297,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/settings": {
-        "overflow": 0,
-        "title": "Settings · TrustFarm INNOVA",
-        "h1": "Settings",
-        "textLen": 1425,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/customers": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "You don't have access to this area",
-        "textLen": 833,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/fleet": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "You don't have access to this area",
-        "textLen": 833,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/dead-letters": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "You don't have access to this area",
-        "textLen": 833,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/work-orders": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "textLen": 1265,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/grants": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "Service grants",
-        "textLen": 1319,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/models": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "You don't have access to this area",
-        "textLen": 833,
-        "unnamed": [],
-        "main": true
-      }
-    },
-    "checks": {
-      "menuOpen": true,
-      "lightTheme": "light",
-      "lightPersisted": [
-        "light",
-        "light"
-      ],
-      "sinhala": [
-        "si",
-        "si",
-        "si",
-        "\"Manrope Variable\", Manrope, \"Noto Sans Sinhala\", \"Iskoola Pota\", \"Sinhala Sangam MN\", \"Sinhala MN\", \"Nirmala UI\", \"Isko"
-      ],
-      "sinhalaNav": "මෙහෙයුම් |  | සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්",
-      "sinhalaOverflow": 0,
-      "tab2Sinhala": [
-        "light",
-        "si"
-      ],
-      "crossTabLang": "en",
-      "chatOverflowLightEn": 0,
-      "agro": {
-        "overflow": 0,
-        "title": "AGRO",
-        "prompts": 0
-      }
-    }
+{
+  "audit": "TrustFarm INNOVA fresh browser/UI/accessibility audit (post push/ClamAV/calls/mobile parity phase)",
+  "executed_at_utc": "2026-12-25T02:19:04Z",
+  "web_url": "http://localhost:3000",
+  "backend_url": "http://localhost:8000",
+  "build": "final web image (React Router 7.18.8, push service worker, settings push UI, chat reactions/replies/group management/calls)",
+  "engines": [
+    "chromium",
+    "webkit",
+    "firefox"
+  ],
+  "viewports": [
+    "desktop 1440x900",
+    "mobile 390x844"
+  ],
+  "routes_per_run": [
+    "/",
+    "/login",
+    "/app",
+    "/app/farms",
+    "/app/field",
+    "/app/alerts",
+    "/app/tasks",
+    "/app/devices",
+    "/app/crops",
+    "/app/assistant",
+    "/app/chat",
+    "/app/reports",
+    "/app/people",
+    "/app/audit",
+    "/app/support",
+    "/app/settings",
+    "/app/customers",
+    "/app/fleet",
+    "/app/dead-letters",
+    "/app/work-orders",
+    "/app/grants",
+    "/app/models"
+  ],
+  "summary": {
+    "routesChecked": 132,
+    "overflowRoutes": 0,
+    "unnamedRoutes": 0,
+    "unnamedSamples": [],
+    "consoleErrors": 0,
+    "pageErrors": 0,
+    "requestFailed": 0,
+    "serverErrors": 0
   },
-  {
-    "engine": "chromium",
-    "viewport": "mobile",
-    "consoleErrors": [],
-    "pageErrors": [],
-    "failedRequests": [],
-    "routes": {
-      "/": {
-        "overflow": 0,
-        "title": "TrustFarm INNOVA — Trust-gated farm intelligence",
-        "h1": "Field data you can act on — only when it can be trusted.",
-        "theme": "dark",
-        "lang": "en"
+  "runs": [
+    {
+      "engine": "chromium",
+      "label": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 900
       },
-      "/app": {
-        "overflow": 0,
-        "title": "Overview · TrustFarm INNOVA",
-        "h1": "Field overview",
-        "textLen": 2227,
-        "unnamed": [],
-        "main": true
+      "routes": {
+        "landing": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "login": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "app": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "GOOD MORNING, ADMIN Field overview Demo Farm Cooperative · Owner · live data r",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "farms": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Farms & zones Create farms and zones, keep thresholds current and r",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "field": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Field monitor Zone B · Demo Farm · server-validated trust and advis",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "alerts": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Alerts Acknowledge anomalies, assign follow-up and record resolutio",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "tasks": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Tasks & work orders Assign field work, record progress updates and ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "devices": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Devices Provisioned sensors installed on your farms. Credentials, a",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "crops": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "AGRONOMY Crops & inventory Crop cycles, harvests, input applications and farm ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "assistant": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "FARM INTELLIGENCE · ADAPTIVE GUIDANCE & RURAL OPERATIONS AGRO Your advisory fa",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "chat": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "COMMUNICATION Team chat Secure, tenant-isolated conversations with your team. ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "reports": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "INTELLIGENCE Reports & exports Operational overview across the farms you can a",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "people": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE People & access Manage who can access your organisation, which role ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "audit": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE Audit trail Append-only record of sign-ins, people changes, device a",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "support": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE Support tickets Raise issues with the TrustFarm service desk. Priori",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "settings": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE Settings Your profile, account security, notification preferences an",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "customers": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "You don't have access to this area This page requires a permission your role do",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "fleet": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "You don't have access to this area This page requires a permission your role do",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "dead-letters": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "You don't have access to this area This page requires a permission your role do",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "work-orders": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "MAINTENANCE Work orders Requests for platform technicians to inspect, repair, ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "grants": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE Service grants Time-limited access your organisation has granted to ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "models": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "You don't have access to this area This page requires a permission your role do",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        }
       },
-      "/app/farms": {
-        "overflow": 0,
-        "title": "Farms & zones · TrustFarm INNOVA",
-        "h1": "Farms & zones",
-        "textLen": 1570,
-        "unnamed": [],
-        "main": true
+      "themeLanguage": {
+        "themeState": {
+          "theme": "light",
+          "mode": "light",
+          "stored": "light"
+        },
+        "sinhala": {
+          "lang": "si",
+          "dataLang": "si",
+          "stored": "si",
+          "nav": "සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්ටරි | AGRO | කණ්ඩායම් කතාබහ | වාර්තා සහ අපනයන | පුද්ගලයන් සහ ප්‍රවේශය | විගණන වාර්තාව",
+          "overflow": 0,
+          "unnamed": 0
+        },
+        "chatLightOverflow": 0,
+        "agroLightOverflow": 0,
+        "restored": {
+          "lang": "en",
+          "stored": "en"
+        }
       },
-      "/app/field": {
-        "overflow": 0,
-        "title": "Field monitor · TrustFarm INNOVA",
-        "h1": "Field monitor",
-        "textLen": 2748,
-        "unnamed": [],
-        "main": true
+      "settings": {
+        "providerText": "Registered push providers: web: not configured · android: not configured · ios: not configured. Worker: running.",
+        "switches": 9,
+        "labelsPresent": {
+          "Quiet hours": 1,
+          "Email notifications": 1,
+          "Push notifications": 1,
+          "SMS notifications": 1,
+          "Farm alerts": 1,
+          "Team chat": 1
+        },
+        "registerDisabled": true,
+        "warningVisible": true,
+        "quietInputsShown": true,
+        "quietToggledOffWithoutSave": true,
+        "interaction": {
+          "putStatus": 200,
+          "restorePutStatus": 200,
+          "before": false,
+          "after": true,
+          "restored": false,
+          "toggledPersisted": true,
+          "restoredToOriginal": true
+        },
+        "logs": {
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        }
       },
-      "/app/alerts": {
-        "overflow": 0,
-        "title": "Alerts · TrustFarm INNOVA",
-        "h1": "Alerts",
-        "textLen": 2292,
-        "unnamed": [],
-        "main": true
+      "chatQa": {
+        "ok": true,
+        "conversationRendered": true,
+        "historyRendered": true,
+        "callButtonsEnabled": true,
+        "participantsDialog": {
+          "groupNameVisible": true,
+          "memberVisible": true,
+          "addControlVisible": true
+        },
+        "reactionVisible": true,
+        "reply": {
+          "sent": true,
+          "quoteVisible": true
+        },
+        "callOverlayShown": true,
+        "callOverlayMediaNote": "No TURN relay is configured. Calls work on the same network or with STUN traversal; some networks will fail. WebRTC transport security applies. No end-to-end encryption is claimed.",
+        "callEnded": true
       },
-      "/app/tasks": {
-        "overflow": 0,
-        "title": "Tasks & work · TrustFarm INNOVA",
-        "h1": "Tasks & work orders",
-        "textLen": 755,
-        "unnamed": [],
-        "main": true
+      "totals": {
+        "consoleErrors": 0,
+        "pageErrors": 0,
+        "requestFailed": 0,
+        "serverErrors": 0
       },
-      "/app/devices": {
-        "overflow": 0,
-        "title": "Devices · TrustFarm INNOVA",
-        "h1": "Devices",
-        "textLen": 1315,
-        "unnamed": [],
-        "main": true
+      "logSamples": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "requestFailed": [],
+        "serverErrors": []
       },
-      "/app/crops": {
-        "overflow": 0,
-        "title": "Crops & inventory · TrustFarm INNOVA",
-        "h1": "Crops & inventory",
-        "textLen": 1192,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/assistant": {
-        "overflow": 0,
-        "title": "AGRO · TrustFarm INNOVA",
-        "h1": "AGRO",
-        "textLen": 1362,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/chat": {
-        "overflow": 0,
-        "title": "Team chat · TrustFarm INNOVA",
-        "h1": "Team chat",
-        "textLen": 715,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/reports": {
-        "overflow": 0,
-        "title": "Reports & exports · TrustFarm INNOVA",
-        "h1": "Reports & exports",
-        "textLen": 2281,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/people": {
-        "overflow": 0,
-        "title": "People & access · TrustFarm INNOVA",
-        "h1": "People & access",
-        "textLen": 1302,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/audit": {
-        "overflow": 0,
-        "title": "Audit trail · TrustFarm INNOVA",
-        "h1": "Audit trail",
-        "textLen": 2655,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/support": {
-        "overflow": 0,
-        "title": "Support · TrustFarm INNOVA",
-        "h1": "Support tickets",
-        "textLen": 1318,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/settings": {
-        "overflow": 0,
-        "title": "Settings · TrustFarm INNOVA",
-        "h1": "Settings",
-        "textLen": 1446,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/customers": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "You don't have access to this area",
-        "textLen": 855,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/fleet": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "You don't have access to this area",
-        "textLen": 855,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/dead-letters": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "You don't have access to this area",
-        "textLen": 855,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/work-orders": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "textLen": 1286,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/grants": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "Service grants",
-        "textLen": 1341,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/models": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "You don't have access to this area",
-        "textLen": 855,
-        "unnamed": [],
-        "main": true
-      }
+      "durationMs": 36474
     },
-    "checks": {
-      "menuOpen": true,
-      "lightTheme": "light",
-      "lightPersisted": [
-        "light",
-        "light"
-      ],
-      "sinhala": [
-        "si",
-        "si",
-        "si",
-        "\"Manrope Variable\", Manrope, \"Noto Sans Sinhala\", \"Iskoola Pota\", \"Sinhala Sangam MN\", \"Sinhala MN\", \"Nirmala UI\", \"Isko"
-      ],
-      "sinhalaNav": "මෙහෙයුම් |  | සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්",
-      "sinhalaOverflow": 0,
-      "tab2Sinhala": [
-        "light",
-        "si"
-      ],
-      "crossTabLang": "en",
-      "chatOverflowLightEn": 0,
-      "mobileChatConvs": 0,
-      "mobileBackVisibleInitially": false,
-      "agro": {
-        "overflow": 0,
-        "title": "AGRO",
-        "prompts": 0
-      }
-    }
-  },
-  {
-    "engine": "webkit",
-    "viewport": "desktop",
-    "consoleErrors": [],
-    "pageErrors": [],
-    "failedRequests": [],
-    "routes": {
-      "/": {
-        "overflow": 0,
-        "title": "TrustFarm INNOVA — Trust-gated farm intelligence",
-        "h1": "Field data you can act on — only when it can be trusted.",
-        "theme": "dark",
-        "lang": "en"
+    {
+      "engine": "chromium",
+      "label": "mobile",
+      "viewport": {
+        "width": 390,
+        "height": 844
       },
-      "/app": {
-        "overflow": 0,
-        "title": "Overview · TrustFarm INNOVA",
-        "h1": "Field overview",
-        "textLen": 2278,
-        "unnamed": [],
-        "main": true
+      "routes": {
+        "landing": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "login": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "app": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "GOOD MORNING, ADMIN Field overview Demo Farm Cooperative · Owner · live data r",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "farms": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Farms & zones Create farms and zones, keep thresholds current and r",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "field": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Field monitor Zone B · Demo Farm · server-validated trust and advis",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "alerts": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Alerts Acknowledge anomalies, assign follow-up and record resolutio",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "tasks": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Tasks & work orders Assign field work, record progress updates and ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "devices": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Devices Provisioned sensors installed on your farms. Credentials, a",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "crops": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "AGRONOMY Crops & inventory Crop cycles, harvests, input applications and farm ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "assistant": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "FARM INTELLIGENCE · ADAPTIVE GUIDANCE & RURAL OPERATIONS AGRO Your advisory fa",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "chat": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "COMMUNICATION Team chat Secure, tenant-isolated conversations with your team. ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "reports": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "INTELLIGENCE Reports & exports Operational overview across the farms you can a",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "people": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE People & access Manage who can access your organisation, which role ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "audit": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE Audit trail Append-only record of sign-ins, people changes, device a",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "support": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE Support tickets Raise issues with the TrustFarm service desk. Priori",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "settings": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE Settings Your profile, account security, notification preferences an",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "customers": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "You don't have access to this area This page requires a permission your role do",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "fleet": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "You don't have access to this area This page requires a permission your role do",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "dead-letters": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "You don't have access to this area This page requires a permission your role do",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "work-orders": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "MAINTENANCE Work orders Requests for platform technicians to inspect, repair, ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "grants": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE Service grants Time-limited access your organisation has granted to ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "models": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "You don't have access to this area This page requires a permission your role do",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        }
       },
-      "/app/farms": {
-        "overflow": 0,
-        "title": "Farms & zones · TrustFarm INNOVA",
-        "h1": "Farms & zones",
-        "textLen": 1549,
-        "unnamed": [],
-        "main": true
+      "themeLanguage": {
+        "themeState": {
+          "theme": "light",
+          "mode": "light",
+          "stored": "light"
+        },
+        "sinhala": {
+          "lang": "si",
+          "dataLang": "si",
+          "stored": "si",
+          "nav": "සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්ටරි | AGRO | කණ්ඩායම් කතාබහ | වාර්තා සහ අපනයන | පුද්ගලයන් සහ ප්‍රවේශය | විගණන වාර්තාව",
+          "overflow": 0,
+          "unnamed": 0
+        },
+        "chatLightOverflow": 0,
+        "agroLightOverflow": 0,
+        "restored": {
+          "lang": "en",
+          "stored": "en"
+        }
       },
-      "/app/field": {
-        "overflow": 0,
-        "title": "Field monitor · TrustFarm INNOVA",
-        "h1": "Field monitor",
-        "textLen": 2695,
-        "unnamed": [],
-        "main": true
+      "settings": {
+        "providerText": "Registered push providers: web: not configured · android: not configured · ios: not configured. Worker: running.",
+        "switches": 9,
+        "labelsPresent": {
+          "Quiet hours": 1,
+          "Email notifications": 1,
+          "Push notifications": 1,
+          "SMS notifications": 1,
+          "Farm alerts": 1,
+          "Team chat": 1
+        },
+        "registerDisabled": true,
+        "warningVisible": true,
+        "quietInputsShown": true,
+        "quietToggledOffWithoutSave": true,
+        "logs": {
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        }
       },
-      "/app/alerts": {
-        "overflow": 0,
-        "title": "Alerts · TrustFarm INNOVA",
-        "h1": "Alerts",
-        "textLen": 2265,
-        "unnamed": [],
-        "main": true
+      "chatQa": null,
+      "totals": {
+        "consoleErrors": 0,
+        "pageErrors": 0,
+        "requestFailed": 0,
+        "serverErrors": 0
       },
-      "/app/tasks": {
-        "overflow": 0,
-        "title": "Tasks & work · TrustFarm INNOVA",
-        "h1": "Tasks & work orders",
-        "textLen": 662,
-        "unnamed": [],
-        "main": true
+      "logSamples": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "requestFailed": [],
+        "serverErrors": []
       },
-      "/app/devices": {
-        "overflow": 0,
-        "title": "Devices · TrustFarm INNOVA",
-        "h1": "Devices",
-        "textLen": 1355,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/crops": {
-        "overflow": 0,
-        "title": "Crops & inventory · TrustFarm INNOVA",
-        "h1": "Crops & inventory",
-        "textLen": 1103,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/assistant": {
-        "overflow": 0,
-        "title": "AGRO · TrustFarm INNOVA",
-        "h1": "AGRO",
-        "textLen": 1341,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/chat": {
-        "overflow": 0,
-        "title": "Team chat · TrustFarm INNOVA",
-        "h1": "Team chat",
-        "textLen": 918,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/reports": {
-        "overflow": 0,
-        "title": "Reports & exports · TrustFarm INNOVA",
-        "h1": "Reports & exports",
-        "textLen": 2324,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/people": {
-        "overflow": 0,
-        "title": "People & access · TrustFarm INNOVA",
-        "h1": "People & access",
-        "textLen": 1328,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/audit": {
-        "overflow": 0,
-        "title": "Audit trail · TrustFarm INNOVA",
-        "h1": "Audit trail",
-        "textLen": 2643,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/support": {
-        "overflow": 0,
-        "title": "Support · TrustFarm INNOVA",
-        "h1": "Support tickets",
-        "textLen": 1298,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/settings": {
-        "overflow": 0,
-        "title": "Settings · TrustFarm INNOVA",
-        "h1": "Settings",
-        "textLen": 1387,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/customers": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "You don't have access to this area",
-        "textLen": 833,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/fleet": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "You don't have access to this area",
-        "textLen": 833,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/dead-letters": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "You don't have access to this area",
-        "textLen": 833,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/work-orders": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "textLen": 1266,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/grants": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "Service grants",
-        "textLen": 1319,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/models": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "You don't have access to this area",
-        "textLen": 833,
-        "unnamed": [],
-        "main": true
-      }
+      "durationMs": 26487
     },
-    "checks": {
-      "menuOpen": true,
-      "lightTheme": "light",
-      "lightPersisted": [
-        "light",
-        "light"
-      ],
-      "sinhala": [
-        "si",
-        "si",
-        "si",
-        "\"Manrope Variable\", Manrope, \"Noto Sans Sinhala\", \"Iskoola Pota\", \"Sinhala Sangam MN\", \"Sinhala MN\", \"Nirmala UI\", \"Isko"
-      ],
-      "sinhalaNav": "මෙහෙයුම් |  | සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්",
-      "sinhalaOverflow": 0,
-      "tab2Sinhala": [
-        "light",
-        "si"
-      ],
-      "crossTabLang": "en",
-      "chatOverflowLightEn": 0,
-      "agro": {
-        "overflow": 0,
-        "title": "AGRO",
-        "prompts": 0
-      }
-    }
-  },
-  {
-    "engine": "webkit",
-    "viewport": "mobile",
-    "consoleErrors": [],
-    "pageErrors": [],
-    "failedRequests": [],
-    "routes": {
-      "/": {
-        "overflow": 0,
-        "title": "TrustFarm INNOVA — Trust-gated farm intelligence",
-        "h1": "Field data you can act on — only when it can be trusted.",
-        "theme": "dark",
-        "lang": "en"
+    {
+      "engine": "webkit",
+      "label": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 900
       },
-      "/app": {
-        "overflow": 0,
-        "title": "Overview · TrustFarm INNOVA",
-        "h1": "Field overview",
-        "textLen": 2227,
-        "unnamed": [],
-        "main": true
+      "routes": {
+        "landing": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "login": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "app": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "GOOD MORNING, ADMIN Field overview Demo Farm Cooperative · Owner · live data r",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "farms": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Farms & zones Create farms and zones, keep thresholds current and r",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "field": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Field monitor Zone B · Demo Farm · server-validated trust and advis",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "alerts": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Alerts Acknowledge anomalies, assign follow-up and record resolutio",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "tasks": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Tasks & work orders Assign field work, record progress updates and ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "devices": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Devices Provisioned sensors installed on your farms. Credentials, a",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "crops": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "AGRONOMY Crops & inventory Crop cycles, harvests, input applications and farm ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "assistant": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "FARM INTELLIGENCE · ADAPTIVE GUIDANCE & RURAL OPERATIONS AGRO Your advisory fa",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "chat": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "COMMUNICATION Team chat Secure, tenant-isolated conversations with your team. ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "reports": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "INTELLIGENCE Reports & exports Operational overview across the farms you can a",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "people": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE People & access Manage who can access your organisation, which role ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "audit": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE Audit trail Append-only record of sign-ins, people changes, device a",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "support": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE Support tickets Raise issues with the TrustFarm service desk. Priori",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "settings": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE Settings Your profile, account security, notification preferences an",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "customers": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "You don't have access to this area This page requires a permission your role do",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "fleet": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "You don't have access to this area This page requires a permission your role do",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "dead-letters": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "You don't have access to this area This page requires a permission your role do",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "work-orders": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "MAINTENANCE Work orders Requests for platform technicians to inspect, repair, ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "grants": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE Service grants Time-limited access your organisation has granted to ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "models": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "You don't have access to this area This page requires a permission your role do",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        }
       },
-      "/app/farms": {
-        "overflow": 0,
-        "title": "Farms & zones · TrustFarm INNOVA",
-        "h1": "Farms & zones",
-        "textLen": 1570,
-        "unnamed": [],
-        "main": true
+      "themeLanguage": {
+        "themeState": {
+          "theme": "light",
+          "mode": "light",
+          "stored": "light"
+        },
+        "sinhala": {
+          "lang": "si",
+          "dataLang": "si",
+          "stored": "si",
+          "nav": "සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්ටරි | AGRO | කණ්ඩායම් කතාබහ | වාර්තා සහ අපනයන | පුද්ගලයන් සහ ප්‍රවේශය | විගණන වාර්තාව",
+          "overflow": 0,
+          "unnamed": 0
+        },
+        "chatLightOverflow": 0,
+        "agroLightOverflow": 0,
+        "restored": {
+          "lang": "en",
+          "stored": "en"
+        }
       },
-      "/app/field": {
-        "overflow": 0,
-        "title": "Field monitor · TrustFarm INNOVA",
-        "h1": "Field monitor",
-        "textLen": 2667,
-        "unnamed": [],
-        "main": true
+      "settings": {
+        "providerText": "Registered push providers: web: not configured · android: not configured · ios: not configured. Worker: running.",
+        "switches": 9,
+        "labelsPresent": {
+          "Quiet hours": 1,
+          "Email notifications": 1,
+          "Push notifications": 1,
+          "SMS notifications": 1,
+          "Farm alerts": 1,
+          "Team chat": 1
+        },
+        "registerDisabled": true,
+        "warningVisible": false,
+        "quietInputsShown": true,
+        "quietToggledOffWithoutSave": true,
+        "logs": {
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        }
       },
-      "/app/alerts": {
-        "overflow": 0,
-        "title": "Alerts · TrustFarm INNOVA",
-        "h1": "Alerts",
-        "textLen": 2215,
-        "unnamed": [],
-        "main": true
+      "chatQa": null,
+      "totals": {
+        "consoleErrors": 0,
+        "pageErrors": 0,
+        "requestFailed": 0,
+        "serverErrors": 0
       },
-      "/app/tasks": {
-        "overflow": 0,
-        "title": "Tasks & work · TrustFarm INNOVA",
-        "h1": "Tasks & work orders",
-        "textLen": 683,
-        "unnamed": [],
-        "main": true
+      "logSamples": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "requestFailed": [],
+        "serverErrors": []
       },
-      "/app/devices": {
-        "overflow": 0,
-        "title": "Devices · TrustFarm INNOVA",
-        "h1": "Devices",
-        "textLen": 1315,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/crops": {
-        "overflow": 0,
-        "title": "Crops & inventory · TrustFarm INNOVA",
-        "h1": "Crops & inventory",
-        "textLen": 1125,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/assistant": {
-        "overflow": 0,
-        "title": "AGRO · TrustFarm INNOVA",
-        "h1": "AGRO",
-        "textLen": 1362,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/chat": {
-        "overflow": 0,
-        "title": "Team chat · TrustFarm INNOVA",
-        "h1": "Team chat",
-        "textLen": 716,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/reports": {
-        "overflow": 0,
-        "title": "Reports & exports · TrustFarm INNOVA",
-        "h1": "Reports & exports",
-        "textLen": 2278,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/people": {
-        "overflow": 0,
-        "title": "People & access · TrustFarm INNOVA",
-        "h1": "People & access",
-        "textLen": 1298,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/audit": {
-        "overflow": 0,
-        "title": "Audit trail · TrustFarm INNOVA",
-        "h1": "Audit trail",
-        "textLen": 2619,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/support": {
-        "overflow": 0,
-        "title": "Support · TrustFarm INNOVA",
-        "h1": "Support tickets",
-        "textLen": 1319,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/settings": {
-        "overflow": 0,
-        "title": "Settings · TrustFarm INNOVA",
-        "h1": "Settings",
-        "textLen": 1408,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/customers": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "You don't have access to this area",
-        "textLen": 855,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/fleet": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "You don't have access to this area",
-        "textLen": 855,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/dead-letters": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "You don't have access to this area",
-        "textLen": 855,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/work-orders": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "textLen": 1287,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/grants": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "Service grants",
-        "textLen": 1341,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/models": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "You don't have access to this area",
-        "textLen": 855,
-        "unnamed": [],
-        "main": true
-      }
+      "durationMs": 28803
     },
-    "checks": {
-      "menuOpen": true,
-      "lightTheme": "light",
-      "lightPersisted": [
-        "light",
-        "light"
-      ],
-      "sinhala": [
-        "si",
-        "si",
-        "si",
-        "\"Manrope Variable\", Manrope, \"Noto Sans Sinhala\", \"Iskoola Pota\", \"Sinhala Sangam MN\", \"Sinhala MN\", \"Nirmala UI\", \"Isko"
-      ],
-      "sinhalaNav": "මෙහෙයුම් |  | සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්",
-      "sinhalaOverflow": 0,
-      "tab2Sinhala": [
-        "light",
-        "si"
-      ],
-      "crossTabLang": "en",
-      "chatOverflowLightEn": 0,
-      "mobileChatConvs": 0,
-      "mobileBackVisibleInitially": false,
-      "agro": {
-        "overflow": 0,
-        "title": "AGRO",
-        "prompts": 0
-      }
-    }
-  },
-  {
-    "engine": "firefox",
-    "viewport": "desktop",
-    "consoleErrors": [],
-    "pageErrors": [],
-    "failedRequests": [],
-    "routes": {
-      "/": {
-        "overflow": 0,
-        "title": "TrustFarm INNOVA — Trust-gated farm intelligence",
-        "h1": "Field data you can act on — only when it can be trusted.",
-        "theme": "light",
-        "lang": "en"
+    {
+      "engine": "webkit",
+      "label": "mobile",
+      "viewport": {
+        "width": 390,
+        "height": 844
       },
-      "/app": {
-        "overflow": 0,
-        "title": "Overview · TrustFarm INNOVA",
-        "h1": "Field overview",
-        "textLen": 2289,
-        "unnamed": [],
-        "main": true
+      "routes": {
+        "landing": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "login": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "app": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "GOOD MORNING, ADMIN Field overview Demo Farm Cooperative · Owner · live data r",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "farms": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Farms & zones Create farms and zones, keep thresholds current and r",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "field": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Field monitor Zone B · Demo Farm · server-validated trust and advis",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "alerts": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Alerts Acknowledge anomalies, assign follow-up and record resolutio",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "tasks": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Tasks & work orders Assign field work, record progress updates and ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "devices": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Devices Provisioned sensors installed on your farms. Credentials, a",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "crops": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "AGRONOMY Crops & inventory Crop cycles, harvests, input applications and farm ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "assistant": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "FARM INTELLIGENCE · ADAPTIVE GUIDANCE & RURAL OPERATIONS AGRO Your advisory fa",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "chat": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "COMMUNICATION Team chat Secure, tenant-isolated conversations with your team. ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "reports": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "INTELLIGENCE Reports & exports Operational overview across the farms you can a",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "people": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE People & access Manage who can access your organisation, which role ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "audit": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE Audit trail Append-only record of sign-ins, people changes, device a",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "support": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE Support tickets Raise issues with the TrustFarm service desk. Priori",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "settings": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE Settings Your profile, account security, notification preferences an",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "customers": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "You don't have access to this area This page requires a permission your role do",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "fleet": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "You don't have access to this area This page requires a permission your role do",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "dead-letters": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "You don't have access to this area This page requires a permission your role do",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "work-orders": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "MAINTENANCE Work orders Requests for platform technicians to inspect, repair, ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "grants": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE Service grants Time-limited access your organisation has granted to ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "models": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "You don't have access to this area This page requires a permission your role do",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        }
       },
-      "/app/farms": {
-        "overflow": 0,
-        "title": "Farms & zones · TrustFarm INNOVA",
-        "h1": "Farms & zones",
-        "textLen": 1549,
-        "unnamed": [],
-        "main": true
+      "themeLanguage": {
+        "themeState": {
+          "theme": "light",
+          "mode": "light",
+          "stored": "light"
+        },
+        "sinhala": {
+          "lang": "si",
+          "dataLang": "si",
+          "stored": "si",
+          "nav": "සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්ටරි | AGRO | කණ්ඩායම් කතාබහ | වාර්තා සහ අපනයන | පුද්ගලයන් සහ ප්‍රවේශය | විගණන වාර්තාව",
+          "overflow": 0,
+          "unnamed": 0
+        },
+        "chatLightOverflow": 0,
+        "agroLightOverflow": 0,
+        "restored": {
+          "lang": "en",
+          "stored": "en"
+        }
       },
-      "/app/field": {
-        "overflow": 0,
-        "title": "Field monitor · TrustFarm INNOVA",
-        "h1": "Field monitor",
-        "textLen": 2680,
-        "unnamed": [],
-        "main": true
+      "settings": {
+        "providerText": "Registered push providers: web: not configured · android: not configured · ios: not configured. Worker: running.",
+        "switches": 9,
+        "labelsPresent": {
+          "Quiet hours": 1,
+          "Email notifications": 1,
+          "Push notifications": 1,
+          "SMS notifications": 1,
+          "Farm alerts": 1,
+          "Team chat": 1
+        },
+        "registerDisabled": true,
+        "warningVisible": false,
+        "quietInputsShown": true,
+        "quietToggledOffWithoutSave": true,
+        "logs": {
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        }
       },
-      "/app/alerts": {
-        "overflow": 0,
-        "title": "Alerts · TrustFarm INNOVA",
-        "h1": "Alerts",
-        "textLen": 2338,
-        "unnamed": [],
-        "main": true
+      "chatQa": null,
+      "totals": {
+        "consoleErrors": 0,
+        "pageErrors": 0,
+        "requestFailed": 0,
+        "serverErrors": 0
       },
-      "/app/tasks": {
-        "overflow": 0,
-        "title": "Tasks & work · TrustFarm INNOVA",
-        "h1": "Tasks & work orders",
-        "textLen": 661,
-        "unnamed": [],
-        "main": true
+      "logSamples": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "requestFailed": [],
+        "serverErrors": []
       },
-      "/app/devices": {
-        "overflow": 0,
-        "title": "Devices · TrustFarm INNOVA",
-        "h1": "Devices",
-        "textLen": 1372,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/crops": {
-        "overflow": 0,
-        "title": "Crops & inventory · TrustFarm INNOVA",
-        "h1": "Crops & inventory",
-        "textLen": 1102,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/assistant": {
-        "overflow": 0,
-        "title": "AGRO · TrustFarm INNOVA",
-        "h1": "AGRO",
-        "textLen": 1341,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/chat": {
-        "overflow": 0,
-        "title": "Team chat · TrustFarm INNOVA",
-        "h1": "Team chat",
-        "textLen": 917,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/reports": {
-        "overflow": 0,
-        "title": "Reports & exports · TrustFarm INNOVA",
-        "h1": "Reports & exports",
-        "textLen": 2336,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/people": {
-        "overflow": 0,
-        "title": "People & access · TrustFarm INNOVA",
-        "h1": "People & access",
-        "textLen": 1337,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/audit": {
-        "overflow": 0,
-        "title": "Audit trail · TrustFarm INNOVA",
-        "h1": "Audit trail",
-        "textLen": 2757,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/support": {
-        "overflow": 0,
-        "title": "Support · TrustFarm INNOVA",
-        "h1": "Support tickets",
-        "textLen": 1297,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/settings": {
-        "overflow": 0,
-        "title": "Settings · TrustFarm INNOVA",
-        "h1": "Settings",
-        "textLen": 1387,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/customers": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "You don't have access to this area",
-        "textLen": 833,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/fleet": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "You don't have access to this area",
-        "textLen": 833,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/dead-letters": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "You don't have access to this area",
-        "textLen": 833,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/work-orders": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "textLen": 1265,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/grants": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "Service grants",
-        "textLen": 1319,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/models": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "You don't have access to this area",
-        "textLen": 833,
-        "unnamed": [],
-        "main": true
-      }
+      "durationMs": 28668
     },
-    "checks": {
-      "menuOpen": true,
-      "lightTheme": "light",
-      "lightPersisted": [
-        "light",
-        "light"
-      ],
-      "sinhala": [
-        "si",
-        "si",
-        "si",
-        "\"Manrope Variable\", \"Manrope\", \"Noto Sans Sinhala\", \"Iskoola Pota\", \"Sinhala Sangam MN\", \"Sinhala MN\", \"Nirmala UI\", \"Is"
-      ],
-      "sinhalaNav": "මෙහෙයුම් |  | සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්",
-      "sinhalaOverflow": 0,
-      "tab2Sinhala": [
-        "light",
-        "si"
-      ],
-      "crossTabLang": "en",
-      "chatOverflowLightEn": 0,
-      "agro": {
-        "overflow": 0,
-        "title": "AGRO",
-        "prompts": 0
-      }
-    }
-  },
-  {
-    "engine": "firefox",
-    "viewport": "mobile",
-    "consoleErrors": [],
-    "pageErrors": [],
-    "failedRequests": [],
-    "routes": {
-      "/": {
-        "overflow": 0,
-        "title": "TrustFarm INNOVA — Trust-gated farm intelligence",
-        "h1": "Field data you can act on — only when it can be trusted.",
-        "theme": "light",
-        "lang": "en"
+    {
+      "engine": "firefox",
+      "label": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 900
       },
-      "/app": {
-        "overflow": 0,
-        "title": "Overview · TrustFarm INNOVA",
-        "h1": "Field overview",
-        "textLen": 2227,
-        "unnamed": [],
-        "main": true
+      "routes": {
+        "landing": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "login": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "app": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "GOOD MORNING, ADMIN Field overview Demo Farm Cooperative · Owner · live data r",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "farms": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Farms & zones Create farms and zones, keep thresholds current and r",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "field": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Field monitor Zone B · Demo Farm · server-validated trust and advis",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "alerts": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Alerts Acknowledge anomalies, assign follow-up and record resolutio",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "tasks": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Tasks & work orders Assign field work, record progress updates and ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "devices": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Devices Provisioned sensors installed on your farms. Credentials, a",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "crops": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "AGRONOMY Crops & inventory Crop cycles, harvests, input applications and farm ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "assistant": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "FARM INTELLIGENCE · ADAPTIVE GUIDANCE & RURAL OPERATIONS AGRO Your advisory fa",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "chat": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "COMMUNICATION Team chat Secure, tenant-isolated conversations with your team. ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "reports": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "INTELLIGENCE Reports & exports Operational overview across the farms you can a",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "people": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE People & access Manage who can access your organisation, which role ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "audit": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE Audit trail Append-only record of sign-ins, people changes, device a",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "support": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE Support tickets Raise issues with the TrustFarm service desk. Priori",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "settings": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE Settings Your profile, account security, notification preferences an",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "customers": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "You don't have access to this area This page requires a permission your role do",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "fleet": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "You don't have access to this area This page requires a permission your role do",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "dead-letters": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "You don't have access to this area This page requires a permission your role do",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "work-orders": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "MAINTENANCE Work orders Requests for platform technicians to inspect, repair, ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "grants": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE Service grants Time-limited access your organisation has granted to ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "models": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "You don't have access to this area This page requires a permission your role do",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        }
       },
-      "/app/farms": {
-        "overflow": 0,
-        "title": "Farms & zones · TrustFarm INNOVA",
-        "h1": "Farms & zones",
-        "textLen": 1570,
-        "unnamed": [],
-        "main": true
+      "themeLanguage": {
+        "themeState": {
+          "theme": "light",
+          "mode": "light",
+          "stored": "light"
+        },
+        "sinhala": {
+          "lang": "si",
+          "dataLang": "si",
+          "stored": "si",
+          "nav": "සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්ටරි | AGRO | කණ්ඩායම් කතාබහ | වාර්තා සහ අපනයන | පුද්ගලයන් සහ ප්‍රවේශය | විගණන වාර්තාව",
+          "overflow": 0,
+          "unnamed": 0
+        },
+        "chatLightOverflow": 0,
+        "agroLightOverflow": 0,
+        "restored": {
+          "lang": "en",
+          "stored": "en"
+        }
       },
-      "/app/field": {
-        "overflow": 0,
-        "title": "Field monitor · TrustFarm INNOVA",
-        "h1": "Field monitor",
-        "textLen": 2640,
-        "unnamed": [],
-        "main": true
+      "settings": {
+        "providerText": "Registered push providers: web: not configured · android: not configured · ios: not configured. Worker: running.",
+        "switches": 9,
+        "labelsPresent": {
+          "Quiet hours": 1,
+          "Email notifications": 1,
+          "Push notifications": 1,
+          "SMS notifications": 1,
+          "Farm alerts": 1,
+          "Team chat": 1
+        },
+        "registerDisabled": true,
+        "warningVisible": true,
+        "quietInputsShown": true,
+        "quietToggledOffWithoutSave": true,
+        "logs": {
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        }
       },
-      "/app/alerts": {
-        "overflow": 0,
-        "title": "Alerts · TrustFarm INNOVA",
-        "h1": "Alerts",
-        "textLen": 2215,
-        "unnamed": [],
-        "main": true
+      "chatQa": null,
+      "totals": {
+        "consoleErrors": 0,
+        "pageErrors": 0,
+        "requestFailed": 0,
+        "serverErrors": 0
       },
-      "/app/tasks": {
-        "overflow": 0,
-        "title": "Tasks & work · TrustFarm INNOVA",
-        "h1": "Tasks & work orders",
-        "textLen": 682,
-        "unnamed": [],
-        "main": true
+      "logSamples": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "requestFailed": [],
+        "serverErrors": []
       },
-      "/app/devices": {
-        "overflow": 0,
-        "title": "Devices · TrustFarm INNOVA",
-        "h1": "Devices",
-        "textLen": 1315,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/crops": {
-        "overflow": 0,
-        "title": "Crops & inventory · TrustFarm INNOVA",
-        "h1": "Crops & inventory",
-        "textLen": 1124,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/assistant": {
-        "overflow": 0,
-        "title": "AGRO · TrustFarm INNOVA",
-        "h1": "AGRO",
-        "textLen": 1362,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/chat": {
-        "overflow": 0,
-        "title": "Team chat · TrustFarm INNOVA",
-        "h1": "Team chat",
-        "textLen": 715,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/reports": {
-        "overflow": 0,
-        "title": "Reports & exports · TrustFarm INNOVA",
-        "h1": "Reports & exports",
-        "textLen": 2277,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/people": {
-        "overflow": 0,
-        "title": "People & access · TrustFarm INNOVA",
-        "h1": "People & access",
-        "textLen": 1298,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/audit": {
-        "overflow": 0,
-        "title": "Audit trail · TrustFarm INNOVA",
-        "h1": "Audit trail",
-        "textLen": 2615,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/support": {
-        "overflow": 0,
-        "title": "Support · TrustFarm INNOVA",
-        "h1": "Support tickets",
-        "textLen": 1318,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/settings": {
-        "overflow": 0,
-        "title": "Settings · TrustFarm INNOVA",
-        "h1": "Settings",
-        "textLen": 1408,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/customers": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "You don't have access to this area",
-        "textLen": 855,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/fleet": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "You don't have access to this area",
-        "textLen": 855,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/dead-letters": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "You don't have access to this area",
-        "textLen": 855,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/work-orders": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "textLen": 1286,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/grants": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "Service grants",
-        "textLen": 1341,
-        "unnamed": [],
-        "main": true
-      },
-      "/app/models": {
-        "overflow": 0,
-        "title": "Workspace · TrustFarm INNOVA",
-        "h1": "You don't have access to this area",
-        "textLen": 855,
-        "unnamed": [],
-        "main": true
-      }
+      "durationMs": 31209
     },
-    "checks": {
-      "menuOpen": true,
-      "lightTheme": "light",
-      "lightPersisted": [
-        "light",
-        "light"
-      ],
-      "sinhala": [
-        "si",
-        "si",
-        "si",
-        "\"Manrope Variable\", \"Manrope\", \"Noto Sans Sinhala\", \"Iskoola Pota\", \"Sinhala Sangam MN\", \"Sinhala MN\", \"Nirmala UI\", \"Is"
-      ],
-      "sinhalaNav": "මෙහෙයුම් |  | සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්",
-      "sinhalaOverflow": 0,
-      "tab2Sinhala": [
-        "light",
-        "si"
-      ],
-      "crossTabLang": "en",
-      "chatOverflowLightEn": 0,
-      "mobileChatConvs": 0,
-      "mobileBackVisibleInitially": false,
-      "agro": {
-        "overflow": 0,
-        "title": "AGRO",
-        "prompts": 0
-      }
+    {
+      "engine": "firefox",
+      "label": "mobile",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "routes": {
+        "landing": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "login": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "app": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "GOOD MORNING, ADMIN Field overview Demo Farm Cooperative · Owner · live data r",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "farms": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Farms & zones Create farms and zones, keep thresholds current and r",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "field": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Field monitor Zone B · Demo Farm · server-validated trust and advis",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "alerts": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Alerts Acknowledge anomalies, assign follow-up and record resolutio",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "tasks": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Tasks & work orders Assign field work, record progress updates and ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "devices": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "OPERATIONS Devices Provisioned sensors installed on your farms. Credentials, a",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "crops": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "AGRONOMY Crops & inventory Crop cycles, harvests, input applications and farm ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "assistant": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "FARM INTELLIGENCE · ADAPTIVE GUIDANCE & RURAL OPERATIONS AGRO Your advisory fa",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "chat": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "COMMUNICATION Team chat Secure, tenant-isolated conversations with your team. ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "reports": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "INTELLIGENCE Reports & exports Operational overview across the farms you can a",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "people": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE People & access Manage who can access your organisation, which role ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "audit": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE Audit trail Append-only record of sign-ins, people changes, device a",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "support": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE Support tickets Raise issues with the TrustFarm service desk. Priori",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "settings": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE Settings Your profile, account security, notification preferences an",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "customers": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "You don't have access to this area This page requires a permission your role do",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "fleet": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "You don't have access to this area This page requires a permission your role do",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "dead-letters": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "You don't have access to this area This page requires a permission your role do",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "work-orders": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "MAINTENANCE Work orders Requests for platform technicians to inspect, repair, ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "grants": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "WORKSPACE Service grants Time-limited access your organisation has granted to ",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        },
+        "models": {
+          "overflow": 0,
+          "unnamed": 0,
+          "unnamedSample": [],
+          "textSample": "You don't have access to this area This page requires a permission your role do",
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        }
+      },
+      "themeLanguage": {
+        "themeState": {
+          "theme": "light",
+          "mode": "light",
+          "stored": "light"
+        },
+        "sinhala": {
+          "lang": "si",
+          "dataLang": "si",
+          "stored": "si",
+          "nav": "සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්ටරි | AGRO | කණ්ඩායම් කතාබහ | වාර්තා සහ අපනයන | පුද්ගලයන් සහ ප්‍රවේශය | විගණන වාර්තාව",
+          "overflow": 0,
+          "unnamed": 0
+        },
+        "chatLightOverflow": 0,
+        "agroLightOverflow": 0,
+        "restored": {
+          "lang": "en",
+          "stored": "en"
+        }
+      },
+      "settings": {
+        "providerText": "Registered push providers: web: not configured · android: not configured · ios: not configured. Worker: running.",
+        "switches": 9,
+        "labelsPresent": {
+          "Quiet hours": 1,
+          "Email notifications": 1,
+          "Push notifications": 1,
+          "SMS notifications": 1,
+          "Farm alerts": 1,
+          "Team chat": 1
+        },
+        "registerDisabled": true,
+        "warningVisible": true,
+        "quietInputsShown": true,
+        "quietToggledOffWithoutSave": true,
+        "logs": {
+          "consoleErrors": [],
+          "pageErrors": [],
+          "requestFailed": [],
+          "serverErrors": []
+        }
+      },
+      "chatQa": null,
+      "totals": {
+        "consoleErrors": 0,
+        "pageErrors": 0,
+        "requestFailed": 0,
+        "serverErrors": 0
+      },
+      "logSamples": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "requestFailed": [],
+        "serverErrors": []
+      },
+      "durationMs": 30177
     }
-  }
-]
+  ]
+}

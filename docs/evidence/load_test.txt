@@ -1,63 +1,63 @@
-TrustFarm INNOVA — measured k6 load test (synthetic QA tenant)
-Date (UTC): 2026-12-24
+TrustFarm INNOVA — measured k6 load test (synthetic QA tenant, fresh)
+Date (UTC): 2026-12-25
 Command: K6_BIN='/Users/ridma/RK AI STUDIO/tools/k6/k6' python3 tests/load_test.py
 Scope: local stack guardrails only; PERF-01 launch budgets remain owner decision D33.
 ============================================================
-95)<500' p(95)=274.93ms
+0' p(95)=294.51ms
 
     http_req_failed
     ✓ 'rate<0.01' rate=0.00%
 
 
-  █ TOTAL RESULTS 
+  █ TOTAL RESULTS
 
-    checks_total.......: 5936    98.600422/s
-    checks_succeeded...: 100.00% 5936 out of 5936
-    checks_failed......: 0.00%   0 out of 5936
+    checks_total.......: 5614    93.537494/s
+    checks_succeeded...: 100.00% 5614 out of 5614
+    checks_failed......: 0.00%   0 out of 5614
 
     ✓ status 200
 
     HTTP
-    http_req_duration..............: avg=142.11ms min=2.13ms  med=162.56ms p(90)=227.56ms p(95)=245.78ms p(99)=281.76ms max=376.92ms
-      { endpoint:farms }...........: avg=155.65ms min=8.47ms  med=168.03ms p(90)=218.72ms p(95)=235.92ms p(99)=279.52ms max=358.55ms
-      { endpoint:readings }........: avg=163.95ms min=9.88ms  med=179.24ms p(90)=229.97ms p(95)=248.12ms p(99)=280.35ms max=330.92ms
-      { endpoint:status }..........: avg=187.28ms min=12.3ms  med=206.51ms p(90)=257.82ms p(95)=274.93ms p(99)=310.79ms max=376.92ms
-      { expected_response:true }...: avg=142.11ms min=2.13ms  med=162.56ms p(90)=227.56ms p(95)=245.78ms p(99)=281.76ms max=376.92ms
-    http_req_failed................: 0.00%  0 out of 5936
-    http_reqs......................: 5936   98.600422/s
+    http_req_duration..............: avg=151.85ms min=2.76ms   med=170.58ms p(90)=239.92ms p(95)=261.36ms p(99)=306.52ms max=415.24ms
+      { endpoint:farms }...........: avg=164.74ms min=8.43ms   med=177.46ms p(90)=237.03ms p(95)=254.34ms p(99)=294.6ms  max=345.84ms
+      { endpoint:readings }........: avg=172.42ms min=9.92ms   med=185.02ms p(90)=244.99ms p(95)=264.2ms  p(99)=315.07ms max=351.41ms
+      { endpoint:status }..........: avg=200.49ms min=11.89ms  med=218.47ms p(90)=274.75ms p(95)=294.51ms p(99)=363.08ms max=415.24ms
+      { expected_response:true }...: avg=151.85ms min=2.76ms   med=170.58ms p(90)=239.92ms p(95)=261.36ms p(99)=306.52ms max=415.24ms
+    http_req_failed................: 0.00%  0 out of 5614
+    http_reqs......................: 5614   93.537494/s
 
     EXECUTION
-    iteration_duration.............: avg=1.19s    min=268.2ms med=1.34s    p(90)=1.47s    p(95)=1.51s    p(99)=1.56s    max=1.64s   
-    iterations.....................: 848    14.085775/s
+    iteration_duration.............: avg=1.26s    min=262.68ms med=1.39s    p(90)=1.57s    p(95)=1.61s    p(99)=1.68s    max=1.81s
+    iterations.....................: 802    13.362499/s
     vus............................: 1      min=1         max=20
     vus_max........................: 20     min=20        max=20
 
     NETWORK
-    data_received..................: 9.5 MB 158 kB/s
-    data_sent......................: 2.0 MB 33 kB/s
+    data_received..................: 9.1 MB 151 kB/s
+    data_sent......................: 1.9 MB 31 kB/s
 
 
 
 
 LOAD_TEST_REPORT {
-  "suffix": "2612242334022635",
-  "iterations": 848,
-  "http_requests": 5936,
-  "http_req_rate_per_s": 98.6,
+  "suffix": "26122507372881f3",
+  "iterations": 802,
+  "http_requests": 5614,
+  "http_req_rate_per_s": 93.54,
   "http_req_failed_rate": 0.0,
   "checks_rate": 1.0,
   "duration_ms": {
-    "avg": 142.12,
-    "med": 162.57,
-    "p90": 227.56,
-    "p95": 245.79,
-    "p99": 281.77,
-    "max": 376.93
+    "avg": 151.85,
+    "med": 170.59,
+    "p90": 239.92,
+    "p95": 261.36,
+    "p99": 306.52,
+    "max": 415.24
   },
   "endpoint_p95_ms": {
-    "status": 274.94,
-    "farms": 235.93,
-    "readings": 248.13
+    "readings": 264.21,
+    "status": 294.52,
+    "farms": 254.34
   },
   "mirrored_device_health": "online",
   "telemetry_readings_ingested": 65,

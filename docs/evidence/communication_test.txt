@@ -1,9 +1,15 @@
+TrustFarm INNOVA — communication platform integration suite (fresh, live Compose stack)
+Date (UTC): 2026-12-25
+Command: python3 tests/communication_test.py
+Scope: chat, replies/edits/reactions/forward, media validation, ClamAV clean + EICAR quarantine, downloads, push registry/prefs/quiet hours/worker, calls lifecycle/ICE/history, WebSocket, cross-tenant RLS.
+============================================================
   PASS 001 chat contacts minimised to active organisation members
   PASS 002 messages: idempotency, replies, edits, receipts, reactions, star, pin, search, forward, state
-  PASS 003 media: magic-byte validation, voice notes, authenticated download, access isolation, deletion
-  PASS 004 calls: start/incoming/accept/decline/end lifecycle, ICE config, history
-  PASS 005 websocket: auth rejection, presence, typing, live delivery, call signalling relay
-  PASS 006 cross-tenant isolation + forced RLS on new communication tables
+  PASS 003 media: magic validation, ClamAV clean scan, quarantine/EICAR rejection, download guard, isolation, deletion
+  PASS 004 push: device registry, prefs/categories/quiet hours, tenant isolation, worker states, invalid cleanup
+  PASS 005 calls: start/incoming/accept/decline/end lifecycle, ICE config, history
+  PASS 006 websocket: auth rejection, presence, typing, live delivery, call signalling relay
+  PASS 007 cross-tenant isolation + forced RLS on new communication tables
 
-ALL 6 COMMUNICATION CHECKS PASSED
+ALL 7 COMMUNICATION CHECKS PASSED
 synthetic QA data cleaned up

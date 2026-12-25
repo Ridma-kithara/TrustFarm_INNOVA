@@ -362,10 +362,23 @@ def run():
     after_read = expect(call("GET", "/notifications", token=field_tok), 200, "notifications after read")
     assert after_read["unread"] == notifs["unread"] - 1
     prefs = expect(call("PUT", "/notifications/preferences", {
-        "alert_severity_min": "critical", "quiet_hours": {"start": "22:00", "end": "06:00"},
-        "email_enabled": False, "push_enabled": True, "sms_enabled": False}, token=field_tok), 200,
+        "alert_severity_min": "critical", "quiet_hours": {"enabled": True, "start": "22:00", "end": "06:00",
+                                                           "timezone": "Asia/Colombo", "allow_critical": True},
+        "email_enabled": False, "push_enabled": True, "sms_enabled": False,
+        "categories": {"alerts": True, "chat": False}, "timezone": "Asia/Colombo"}, token=field_tok), 200,
         "put notification preferences")
     assert prefs["alert_severity_min"] == "critical" and prefs["push_enabled"] is True
+    assert prefs["quiet_hours"]["enabled"] is True and prefs["quiet_hours"]["start"] == "22:00"
+    assert prefs["categories"]["chat"] is False and prefs["timezone"] == "Asia/Colombo"
+    assert any(n.get("severity") for n in notifs["items"]), "notification payload includes severity"
+    expect(call("PUT", "/notifications/preferences", {
+        "alert_severity_min": "critical", "quiet_hours": {"enabled": True, "start": "99:00", "end": "06:00"},
+        "email_enabled": False, "push_enabled": True, "sms_enabled": False}, token=field_tok), 400,
+        "invalid quiet-hours format rejected")
+    expect(call("PUT", "/notifications/preferences", {
+        "alert_severity_min": "critical", "quiet_hours": {}, "categories": {"bogus": True},
+        "email_enabled": False, "push_enabled": True, "sms_enabled": False}, token=field_tok), 400,
+        "unknown notification category rejected")
     expect(call("PUT", "/notifications/preferences", {
         "alert_severity_min": "nonsense", "quiet_hours": {}, "email_enabled": False,
         "push_enabled": False, "sms_enabled": False}, token=field_tok), 400, "invalid severity threshold rejected")

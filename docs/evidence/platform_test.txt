@@ -1,3 +1,8 @@
+TrustFarm INNOVA — platform integration suite (fresh, live Compose stack)
+Date (UTC): 2026-12-25
+Command: python3 tests/platform_test.py
+Scope: auth/session/MFA/lockout/reset, organisations, invitations, roles, plans, billing gates, assistant quotas, closure, platform audit.
+============================================================
   PASS 001 pre-test synthetic QA cleanup
   PASS 002 admin workspace selection — platform_org=1 customer_org=2
   PASS 003 platform creates customer + owner invitation + single-use accept
