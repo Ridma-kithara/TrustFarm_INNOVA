@@ -8,6 +8,7 @@ from __future__ import annotations
 import hmac
 import logging
 import re
+import socket
 import threading
 import time
 import uuid
@@ -21,7 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 from sqlalchemy import func, select, text
 
-from . import mqtt_client
+from . import mqtt_client, push, security_scan
 from .auth import hash_password
 from .config import settings
 from .db import SessionLocal, set_context
@@ -145,10 +146,12 @@ async def lifespan(app: FastAPI):
     seed_initial_data()
     mqtt_client.start()
     realtime.hub.set_loop(asyncio.get_running_loop())
+    push.start_worker()
     log.info("TrustFarm API started environment=%s version=%s", settings.environment, APP_VERSION)
     try:
         yield
     finally:
+        await push.stop_worker()
         realtime.hub.close_all()
         mqtt_client.stop()
 
@@ -302,6 +305,23 @@ def ready():
             ok = False
     else:
         checks["mqtt_broker"] = {"ok": True, "enabled": False}
+    if settings.clamav_enabled:
+        try:
+            with socket.create_connection((settings.clamav_host, settings.clamav_port), timeout=2.0):
+                pass
+            checks["malware_scanner"] = {"ok": True, "enabled": True, "engine": "clamav"}
+        except OSError as exc:
+            checks["malware_scanner"] = {"ok": False, "enabled": True, "engine": "clamav",
+                                         "detail": type(exc).__name__}
+            ok = False
+    else:
+        checks["malware_scanner"] = {"ok": True, "enabled": False, "engine": "none",
+                                     "warning": "CLAMAV_ENABLED=false; unscanned media downloads are blocked"}
+    runtime = push.runtime_status()
+    worker_ok = bool(runtime.get("worker_running")) or not settings.push_worker_enabled
+    checks["push_worker"] = {"ok": worker_ok, "enabled": bool(settings.push_worker_enabled)}
+    if not worker_ok:
+        ok = False
     return JSONResponse({"ok": ok, "checks": checks, "time": datetime.now(timezone.utc).isoformat()},
                         status_code=200 if ok else 503)
 

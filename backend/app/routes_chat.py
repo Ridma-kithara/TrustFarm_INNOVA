@@ -8,7 +8,9 @@ WebRTC signalling through this backend; no E2EE or managed TURN/SFU is claimed.
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
+import hmac
 import json
 import logging
 import os
@@ -25,13 +27,14 @@ from sqlalchemy import and_, desc, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import auth as auth_module
+from . import auth as auth_module, push, security_scan
 from .auth import Actor, audit, can_access_farm, resolve_actor
 from .config import settings
 from .db import SessionLocal, get_db, set_context
 from .models import (
     Attachment, CallParticipant, CallSession, Conversation, ConversationParticipant, ConversationPin,
-    Farm, FarmAssignment, Membership, Message, MessageReaction, MessageStar, Notification, User,
+    Farm, FarmAssignment, Membership, Message, MessageReaction, MessageStar, Notification, UploadQuarantine,
+    User,
 )
 from .realtime import Connection, hub
 
@@ -607,7 +610,8 @@ def _messages_out(db: Session, actor: Actor, conv: Conversation, rows: list[Mess
             "attachments": [{
                 "id": a.id, "filename": a.filename, "mime": a.mime, "size_bytes": a.size_bytes,
                 "kind": a.kind or "file", "duration_ms": a.duration_ms,
-                "scan_status": a.scan_status, "checksum": a.checksum,
+                "scan_status": a.scan_status, "scan_engine": a.scan_engine,
+                "scanned_at": _iso(a.scanned_at), "checksum": a.checksum,
             } for a in att_by.get(m.id, []) if not m.deleted_at],
             "read_by": read_by,
             "meta": m.meta or {},
@@ -749,8 +753,10 @@ def _notify_mentions(db: Session, actor: Actor, c: Conversation, m: Message) -> 
     title = f"{actor.user.name or 'Teammate'} in {c.name or 'direct message'}"
     preview = text[:140]
     for uid in target_ids:
-        db.add(Notification(org_id=actor.org_id, user_id=uid, type="chat.mention" if c.type != "direct" else "chat.direct",
-                            title=title, body=preview, resource_type="conversation", resource_id=str(c.id)))
+        push.create_notification(db, org_id=actor.org_id, user_id=uid,
+                                 type_="chat.mention" if c.type != "direct" else "chat.direct",
+                                 title=title, body=preview, resource_type="conversation",
+                                 resource_id=str(c.id), severity="info")
 
 
 @router.patch("/conversations/{conversation_id}/messages/{message_id}")
@@ -932,7 +938,8 @@ def forward_message(conversation_id: int, message_id: int, body: ForwardIn, requ
         for a in src_atts:
             db.add(Attachment(org_id=actor.org_id, uploader_id=actor.user.id, storage_key=a.storage_key,
                               filename=a.filename, mime=a.mime, size_bytes=a.size_bytes, checksum=a.checksum,
-                              scan_status=a.scan_status, kind=a.kind, duration_ms=a.duration_ms, message_id=copy.id))
+                              scan_status=a.scan_status, scan_engine=a.scan_engine, scan_detail=a.scan_detail,
+                              scanned_at=a.scanned_at, kind=a.kind, duration_ms=a.duration_ms, message_id=copy.id))
         tc.updated_at = now
         _mark_read(db, tc, tp, copy.id)
         audit(db, org_id=actor.org_id, actor_user_id=actor.user.id, action="message.forwarded",
@@ -1132,6 +1139,36 @@ async def upload_attachment(conversation_id: int, request: Request,
         if existing:
             return _message_one(db, actor, c, existing)
 
+    checksum = hashlib.sha256(data).hexdigest()
+    # Scan bytes before they are written to the served media volume. Unscanned or
+    # failed scans are never silently treated as trusted.
+    scan = await asyncio.to_thread(security_scan.scan_upload, data)
+    now = datetime.now(timezone.utc)
+    scan_detail = (scan.detail or (f"signature:{scan.signature}" if scan.signature else "ok"))[:200]
+    if scan.status == "infected":
+        quarantine_key = await asyncio.to_thread(security_scan.quarantine_bytes, data)
+        db.add(UploadQuarantine(
+            org_id=actor.org_id, uploader_id=actor.user.id, conversation_id=c.id,
+            filename=safe_name, mime=mime, size_bytes=len(data), checksum=checksum,
+            storage_key=quarantine_key, signature=(scan.signature or "malware")[:200],
+            engine=scan.engine, status="quarantined", created_at=now))
+        audit(db, org_id=actor.org_id, actor_user_id=actor.user.id,
+              action="message.attachment_quarantined", resource_type="conversation",
+              resource_id=str(c.id),
+              metadata={"conversation_id": c.id, "mime": mime, "size_bytes": len(data),
+                        "engine": scan.engine, "signature": (scan.signature or "malware")[:200]},
+              request=request)
+        db.commit()
+        raise HTTPException(422, "File failed malware scanning and was quarantined")
+    if scan.status == "error" and settings.clamav_fail_closed:
+        audit(db, org_id=actor.org_id, actor_user_id=actor.user.id,
+              action="message.attachment_scan_failed", resource_type="conversation",
+              resource_id=str(c.id),
+              metadata={"conversation_id": c.id, "mime": mime, "size_bytes": len(data),
+                        "engine": scan.engine, "detail": scan_detail},
+              request=request)
+        db.commit()
+        raise HTTPException(503, "Malware scanning is unavailable; upload rejected")
     storage_key = f"{uuid.uuid4().hex}{ext}"
     root = _media_root()
     root.mkdir(parents=True, exist_ok=True)
@@ -1141,8 +1178,9 @@ async def upload_attachment(conversation_id: int, request: Request,
         os.chmod(path, 0o640)
     except OSError:
         pass
-    checksum = hashlib.sha256(data).hexdigest()
-    now = datetime.now(timezone.utc)
+    stored_status = scan.status if scan.status in ("clean", "unscanned", "error") else "scan_failed"
+    if stored_status == "error":
+        stored_status = "scan_failed"
     try:
         m = Message(org_id=actor.org_id, conversation_id=c.id, sender_user_id=actor.user.id,
                     body=caption.strip(), kind=kind,
@@ -1152,12 +1190,16 @@ async def upload_attachment(conversation_id: int, request: Request,
         db.flush()
         db.add(Attachment(org_id=actor.org_id, uploader_id=actor.user.id, storage_key=storage_key,
                           filename=safe_name, mime=mime, size_bytes=len(data), checksum=checksum,
-                          scan_status="unscanned", kind=kind, duration_ms=duration_ms, message_id=m.id))
+                          scan_status=stored_status, scan_engine=scan.engine, scan_detail=scan_detail,
+                          scanned_at=now if scan.status == "clean" else None, kind=kind,
+                          duration_ms=duration_ms, message_id=m.id))
         c.updated_at = now
         _mark_read(db, c, p, m.id)
         audit(db, org_id=actor.org_id, actor_user_id=actor.user.id, action="message.attachment_uploaded",
               resource_type="message", resource_id=str(m.id),
-              metadata={"conversation_id": c.id, "kind": kind, "mime": mime, "size_bytes": len(data)})
+              metadata={"conversation_id": c.id, "kind": kind, "mime": mime, "size_bytes": len(data),
+                        "scan_status": stored_status, "scan_engine": scan.engine},
+              request=request)
         db.commit()
     except Exception:
         db.rollback()
@@ -1181,6 +1223,8 @@ def download_attachment(attachment_id: int, actor: Actor = Depends(resolve_actor
     if not msg or msg.org_id != actor.org_id or msg.deleted_at:
         raise HTTPException(404, "Attachment not found")
     _participant(db, actor, msg.conversation_id)
+    if settings.clamav_require_clean_download and att.scan_status != "clean":
+        raise HTTPException(409, "Attachment has not passed malware scanning")
     if not re.fullmatch(r"[a-f0-9]{32}\.[a-z0-9]{1,8}", att.storage_key or ""):
         raise HTTPException(404, "Attachment not found")
     path = _media_root() / att.storage_key
@@ -1255,14 +1299,36 @@ def ice_config(actor: Actor = Depends(resolve_actor)):
     stun_urls = [u.strip() for u in (settings.webrtc_stun_urls or "").split(",") if u.strip()]
     if stun_urls:
         servers.append({"urls": stun_urls})
-    turn_configured = bool(settings.webrtc_turn_url and settings.webrtc_turn_username and settings.webrtc_turn_credential)
+    turn_urls = [u.strip() for u in ((settings.webrtc_turn_urls or settings.webrtc_turn_url or "")).split(",")
+                 if u.strip()]
+    turn_username = settings.webrtc_turn_username
+    turn_credential = settings.webrtc_turn_credential
+    turn_ephemeral = False
+    turn_ttl = max(60, int(settings.webrtc_turn_ttl_seconds))
+    if turn_urls and settings.webrtc_turn_shared_secret:
+        expiry = int(datetime.now(timezone.utc).timestamp()) + turn_ttl
+        turn_username = f"{expiry}:{actor.user.id}"
+        digest = hmac.new(settings.webrtc_turn_shared_secret.encode("utf-8"),
+                          turn_username.encode("utf-8"), hashlib.sha1).digest()
+        turn_credential = base64.b64encode(digest).decode("ascii")
+        turn_ephemeral = True
+    turn_configured = bool(turn_urls and turn_username and turn_credential)
     if turn_configured:
-        servers.append({"urls": settings.webrtc_turn_url, "username": settings.webrtc_turn_username,
-                        "credential": settings.webrtc_turn_credential})
+        entry: dict[str, Any] = {"urls": turn_urls if len(turn_urls) > 1 else turn_urls[0],
+                                 "username": turn_username, "credential": turn_credential}
+        if turn_ephemeral:
+            entry["ttl_seconds"] = turn_ttl
+        servers.append(entry)
     return {
         "ice_servers": servers, "stun_configured": bool(stun_urls), "turn_configured": turn_configured,
+        "turn_ephemeral": turn_ephemeral,
+        "turn_ttl_seconds": turn_ttl if turn_configured else None,
+        "sfu": {"configured": False,
+                "note": settings.webrtc_sfu_note or
+                        "WebRTC peer-to-peer mesh only; no SFU is deployed. Large group calls are not supported."},
         "note": ("WebRTC media is peer-to-peer. No E2EE claim is made beyond WebRTC transport security. "
-                 "Configure STUN/TURN for reliable calls across networks; without TURN some calls will fail."),
+                 "Configure STUN/TURN for reliable calls across networks; without TURN some calls will fail. "
+                 "Calls are limited to 4 participants and rely on an in-process single-instance signalling hub."),
     }
 
 
@@ -1547,7 +1613,8 @@ async def chat_websocket(websocket: WebSocket):
                     continue
                 if len(json.dumps(data, default=str)) > 20000:
                     continue
-                if data.get("type") not in ("offer", "answer", "ice", "renegotiate", "media-state"):
+                if data.get("type") not in ("offer", "answer", "ice", "renegotiate", "media-state",
+                                            "ice-restart", "network-change"):
                     continue
                 allowed = await asyncio.to_thread(_ws_signal_allowed, call_id, user_id, to_user, org_id)
                 if not allowed:

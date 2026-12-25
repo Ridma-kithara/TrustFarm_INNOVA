@@ -74,6 +74,44 @@ class Settings(BaseSettings):
     webrtc_turn_url: Optional[str] = None
     webrtc_turn_username: Optional[str] = None
     webrtc_turn_credential: Optional[str] = Field(default=None, repr=False)
+    # Optional short-lived TURN REST credentials (coturn --use-auth-secret). When a
+    # shared secret is set it takes precedence over static TURN username/credential.
+    webrtc_turn_shared_secret: Optional[str] = Field(default=None, repr=False)
+    webrtc_turn_ttl_seconds: int = 3600
+    webrtc_turn_realm: str = "trustfarm"
+    webrtc_turn_urls: str = ""
+    webrtc_sfu_note: str = ""
+
+    # Malware scanning of uploaded media. ClamAV daemon protocol (INSTREAM) is used.
+    # When enabled, uploads are rejected if the scanner fails (fail closed by default)
+    # and downloads of non-clean files are blocked. Unscanned files are never trusted.
+    clamav_enabled: bool = False
+    clamav_host: str = "clamav"
+    clamav_port: int = 3310
+    clamav_timeout_seconds: float = 20.0
+    clamav_fail_closed: bool = True
+    clamav_require_clean_download: bool = True
+    quarantine_dir: str = "/var/lib/trustfarm/quarantine"
+
+    # Push notification provider architecture. Providers stay disabled until their
+    # server-side credentials are configured; queued deliveries record their state.
+    push_worker_enabled: bool = True
+    push_worker_interval_seconds: int = 5
+    push_max_attempts: int = 5
+    push_retry_base_seconds: int = 30
+    push_max_devices_per_user: int = 25
+    vapid_public_key: str = ""
+    vapid_private_key: Optional[str] = Field(default=None, repr=False)
+    vapid_subject: str = "mailto:admin@example.com"
+    fcm_project_id: Optional[str] = None
+    fcm_service_account_file: Optional[str] = None
+    fcm_service_account_json: Optional[str] = Field(default=None, repr=False)
+    apns_key_id: Optional[str] = None
+    apns_team_id: Optional[str] = None
+    apns_bundle_id: Optional[str] = None
+    apns_private_key_file: Optional[str] = None
+    apns_private_key: Optional[str] = Field(default=None, repr=False)
+    apns_use_sandbox: bool = False
 
     @property
     def cors_origin_list(self) -> List[str]:

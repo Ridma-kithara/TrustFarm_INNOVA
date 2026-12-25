@@ -81,8 +81,10 @@ def _history(db: Session, zone_id: int, device_id: Optional[int]) -> list[dict]:
 
 
 def _notify_org(db: Session, org_id: int, farm_id: int, *, type_: str, title: str, body: str,
-                resource_type: str = "alert", resource_id: Optional[str] = None) -> None:
-    """Create in-app notifications for active customer users who can see the farm."""
+                resource_type: str = "alert", resource_id: Optional[str] = None,
+                severity: str = "warning") -> None:
+    """Create in-app notifications + queued push deliveries for active users who can see the farm."""
+    from . import push
     members = db.scalars(
         select(Membership).where(Membership.org_id == org_id, Membership.status == "active")
     ).all()
@@ -98,8 +100,9 @@ def _notify_org(db: Session, org_id: int, farm_id: int, *, type_: str, title: st
                 FarmAssignment.membership_id == m.id, FarmAssignment.farm_id == farm_id))
             if not assigned:
                 continue
-        db.add(Notification(org_id=org_id, user_id=uid, type=type_, title=title,
-                            body=body[:1000], resource_type=resource_type, resource_id=resource_id))
+        push.create_notification(db, org_id=org_id, user_id=uid, type_=type_, title=title,
+                                 body=body[:1000], resource_type=resource_type,
+                                 resource_id=resource_id, severity=severity)
 
 
 def create_alert(db: Session, *, org_id: int, zone_id: Optional[int], device_id: Optional[int],
@@ -130,7 +133,8 @@ def create_alert(db: Session, *, org_id: int, zone_id: Optional[int], device_id:
     db.flush()
     if notify and farm_id is not None:
         _notify_org(db, org_id, farm_id, type_="alert", title=f"{severity.title()} farm alert: {code}",
-                    body=message, resource_type="alert", resource_id=str(alert.id))
+                    body=message, resource_type="alert", resource_id=str(alert.id),
+                    severity=severity if severity in ("info", "warning", "critical") else "warning")
     return alert
 
 

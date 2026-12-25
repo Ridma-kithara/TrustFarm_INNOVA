@@ -7,6 +7,8 @@ import re
 import secrets
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Optional
+from urllib.parse import urlparse
+from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -14,7 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import and_, desc, func, or_, select
 from sqlalchemy.orm import Session
 
-from . import broker_admin, energy
+from . import broker_admin, energy, push
 from .auth import (
     Actor, audit, can_access_farm, ensure_farm_access, require_perm, resolve_actor,
     revoke_all_sessions,
@@ -24,8 +26,8 @@ from .db import get_context, get_db, restore_context, set_context
 from .models import (
     Alert, CropCycle, Device, DeviceAssignment,
     DeviceCredential, DeviceEvent, EnergyRecord, EquipmentItem, Farm, FarmAssignment, HarvestRecord,
-    Membership, Notification, NotificationPreference, ProvisioningToken, Reading,
-    Recommendation, ResourceLog, ServiceGrant, Task, TaskUpdate, TrustResult, User, WeatherSnapshot,
+    Membership, Notification, NotificationDelivery, NotificationPreference, ProvisioningToken, PushDevice,
+    Reading, Recommendation, ResourceLog, ServiceGrant, Task, TaskUpdate, TrustResult, User, WeatherSnapshot,
     WorkOrder, Zone, ZoneProfile,
 )
 from .pipeline import TelemetryError, ensure_legacy_device, process_reading, validate_measurements
@@ -882,7 +884,8 @@ def list_notifications(unread_only: bool = False, limit: int = Query(default=50,
     if unread_only:
         q = q.where(Notification.read_at.is_(None))
     rows = db.scalars(q).all()
-    return {"items": [{"id": n.id, "type": n.type, "title": n.title, "body": n.body,
+    return {"items": [{"id": n.id, "type": n.type, "severity": n.severity or "info",
+                       "title": n.title, "body": n.body,
                        "resource_type": n.resource_type, "resource_id": n.resource_id,
                        "read_at": _iso(n.read_at), "created_at": _iso(n.created_at)} for n in rows],
             "unread": db.scalar(select(func.count(Notification.id)).where(
@@ -917,36 +920,247 @@ class NotificationPrefIn(BaseModel):
     email_enabled: bool = False
     push_enabled: bool = False
     sms_enabled: bool = False
+    categories: dict = Field(default_factory=dict)
+    timezone: str = "UTC"
+
+
+def _prefs_dict(p: Optional[NotificationPreference]) -> dict:
+    if not p:
+        return {"alert_severity_min": "warning", "quiet_hours": {}, "categories": {},
+                "timezone": "UTC", "email_enabled": False, "push_enabled": False, "sms_enabled": False}
+    return {"alert_severity_min": p.alert_severity_min, "quiet_hours": p.quiet_hours or {},
+            "categories": p.categories or {}, "timezone": p.timezone or "UTC",
+            "email_enabled": p.email_enabled, "push_enabled": p.push_enabled, "sms_enabled": p.sms_enabled}
+
+
+def _preference_for(db: Session, actor: Actor) -> Optional[NotificationPreference]:
+    return db.scalar(select(NotificationPreference).where(
+        NotificationPreference.org_id == actor.org_id,
+        NotificationPreference.user_id == actor.user.id))
 
 
 @router.get("/notifications/preferences")
 def get_notification_prefs(actor: Actor = Depends(resolve_actor), db: Session = Depends(get_db)):
-    p = db.scalar(select(NotificationPreference).where(NotificationPreference.org_id == actor.org_id,
-                                                       NotificationPreference.user_id == actor.user.id))
-    if not p:
-        return {"alert_severity_min": "warning", "quiet_hours": {}, "email_enabled": False,
-                "push_enabled": False, "sms_enabled": False}
-    return {"alert_severity_min": p.alert_severity_min, "quiet_hours": p.quiet_hours,
-            "email_enabled": p.email_enabled, "push_enabled": p.push_enabled, "sms_enabled": p.sms_enabled}
+    return _prefs_dict(_preference_for(db, actor))
 
 
 @router.put("/notifications/preferences")
 def put_notification_prefs(body: NotificationPrefIn, actor: Actor = Depends(resolve_actor), db: Session = Depends(get_db)):
     if body.alert_severity_min not in ("info", "warning", "critical"):
         raise HTTPException(400, "Invalid severity threshold")
-    p = db.scalar(select(NotificationPreference).where(NotificationPreference.org_id == actor.org_id,
-                                                       NotificationPreference.user_id == actor.user.id))
+    try:
+        quiet_hours = push.validate_quiet_hours(body.quiet_hours)
+        categories = push.validate_categories(body.categories)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    tz_name = (body.timezone or "UTC").strip()
+    try:
+        ZoneInfo(tz_name)
+    except Exception:
+        raise HTTPException(400, "Invalid timezone")
+    p = _preference_for(db, actor)
     if not p:
         p = NotificationPreference(org_id=actor.org_id, user_id=actor.user.id)
         db.add(p)
     p.alert_severity_min = body.alert_severity_min
-    p.quiet_hours = body.quiet_hours
+    p.quiet_hours = quiet_hours
     p.email_enabled = body.email_enabled
     p.push_enabled = body.push_enabled
     p.sms_enabled = body.sms_enabled
+    p.categories = categories
+    p.timezone = tz_name
     p.updated_at = datetime.now(timezone.utc)
     db.commit()
     return get_notification_prefs(actor, db)
+
+
+# ---------------------------------------------------------------------------
+# Push device registry + delivery observability
+# ---------------------------------------------------------------------------
+class PushDeviceIn(BaseModel):
+    platform: str
+    token: str = Field(min_length=8, max_length=4096)
+    p256dh: Optional[str] = Field(default=None, max_length=512)
+    auth: Optional[str] = Field(default=None, max_length=256)
+    device_name: Optional[str] = Field(default=None, max_length=120)
+    locale: Optional[str] = Field(default=None, max_length=32)
+    timezone: Optional[str] = Field(default=None, max_length=64)
+
+
+def _push_device_dict(d: PushDevice) -> dict:
+    return {"id": d.id, "platform": d.platform, "device_name": d.device_name,
+            "enabled": bool(d.enabled and not d.revoked_at), "revoked": bool(d.revoked_at),
+            "revoked_at": _iso(d.revoked_at), "locale": d.locale, "timezone": d.timezone,
+            "failure_count": int(d.failure_count or 0), "last_seen_at": _iso(d.last_seen_at),
+            "last_success_at": _iso(d.last_success_at), "last_failure_at": _iso(d.last_failure_at),
+            "created_at": _iso(d.created_at)}
+
+
+def _revoke_push_device(d: PushDevice, now: datetime) -> None:
+    d.enabled = False
+    d.revoked_at = d.revoked_at or now
+    d.token = ""
+    d.p256dh = None
+    d.auth_secret = None
+    d.updated_at = now
+
+
+def _validate_push_device(body: PushDeviceIn) -> dict:
+    platform = (body.platform or "").strip().lower()
+    if platform not in ("web", "android", "ios"):
+        raise HTTPException(400, "Platform must be web, android or ios")
+    token = body.token.strip()
+    if not token or re.search(r"[\s\x00-\x1f\x7f]", token):
+        raise HTTPException(400, "Invalid device token")
+    p256dh = body.p256dh.strip() if body.p256dh else None
+    auth_secret = body.auth.strip() if body.auth else None
+    if platform == "web":
+        parsed = urlparse(token)
+        if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password or len(token) > 2048:
+            raise HTTPException(400, "Web push endpoint must be an HTTPS URL")
+        if not p256dh or not auth_secret:
+            raise HTTPException(400, "Web push registration requires p256dh and auth keys")
+        if not re.fullmatch(r"[A-Za-z0-9_\-]{16,256}={0,2}", p256dh) or \
+                not re.fullmatch(r"[A-Za-z0-9_\-]{8,128}={0,2}", auth_secret):
+            raise HTTPException(400, "Invalid web push subscription keys")
+    else:
+        if len(token) < 8 or len(token) > 4096 or not re.fullmatch(r"[A-Za-z0-9_.:\-]+", token):
+            raise HTTPException(400, "Invalid native push token")
+        p256dh = None
+        auth_secret = None
+    name = re.sub(r"[\x00-\x1f\x7f]+", " ", body.device_name or "").strip()[:120] or f"{platform} device"
+    locale = body.locale.strip() if body.locale and re.fullmatch(r"[A-Za-z0-9_-]{2,16}", body.locale.strip()) else None
+    tz_name = (body.timezone or "").strip() or None
+    if tz_name:
+        try:
+            ZoneInfo(tz_name)
+        except Exception:
+            raise HTTPException(400, "Invalid timezone")
+    return {"platform": platform, "token": token, "token_hash": push.token_hash(token),
+            "p256dh": p256dh, "auth_secret": auth_secret, "device_name": name,
+            "locale": locale, "timezone": tz_name}
+
+
+@router.get("/push/config")
+def push_config(actor: Actor = Depends(resolve_actor), db: Session = Depends(get_db)):
+    pref = _preference_for(db, actor)
+    summary = push.registry().summary()
+    vcfg = summary.get("web", {})
+    return {
+        "web_push": {"enabled": bool(vcfg.get("configured") and settings.vapid_public_key),
+                     "vapid_public_key": settings.vapid_public_key or None},
+        "platforms": summary,
+        "push_enabled": bool(pref.push_enabled) if pref else False,
+        "categories": list(push.CATEGORIES),
+        "worker_running": push.runtime_status().get("worker_running", False),
+    }
+
+
+@router.get("/push/devices")
+def list_push_devices(actor: Actor = Depends(resolve_actor), db: Session = Depends(get_db)):
+    rows = db.scalars(select(PushDevice).where(
+        PushDevice.org_id == actor.org_id, PushDevice.user_id == actor.user.id
+    ).order_by(desc(PushDevice.last_seen_at), desc(PushDevice.id)).limit(100)).all()
+    active = sum(1 for d in rows if not d.revoked_at and d.enabled)
+    return {"items": [_push_device_dict(d) for d in rows], "active": active,
+            "max_devices": int(settings.push_max_devices_per_user)}
+
+
+@router.post("/push/devices", status_code=201)
+def register_push_device(body: PushDeviceIn, request: Request,
+                         actor: Actor = Depends(resolve_actor), db: Session = Depends(get_db)):
+    data = _validate_push_device(body)
+    now = datetime.now(timezone.utc)
+    existing = db.scalar(select(PushDevice).where(
+        PushDevice.org_id == actor.org_id, PushDevice.platform == data["platform"],
+        PushDevice.token_hash == data["token_hash"], PushDevice.revoked_at.is_(None)).limit(1))
+    if existing and existing.user_id != actor.user.id:
+        _revoke_push_device(existing, now)
+        audit(db, org_id=actor.org_id, actor_user_id=actor.user.id, action="push.device_reassigned",
+              resource_type="push_device", resource_id=str(existing.id),
+              metadata={"previous_user_id": existing.user_id, "platform": data["platform"]}, request=request)
+        db.flush()
+        existing = None
+    if existing:
+        existing.token = data["token"]
+        existing.p256dh = data["p256dh"]
+        existing.auth_secret = data["auth_secret"]
+        existing.device_name = data["device_name"]
+        existing.locale = data["locale"]
+        existing.timezone = data["timezone"]
+        existing.enabled = True
+        existing.failure_count = 0
+        existing.last_seen_at = now
+        existing.updated_at = now
+        device = existing
+        created = False
+    else:
+        active_count = db.scalar(select(func.count(PushDevice.id)).where(
+            PushDevice.org_id == actor.org_id, PushDevice.user_id == actor.user.id,
+            PushDevice.revoked_at.is_(None), PushDevice.enabled.is_(True))) or 0
+        if int(active_count) >= int(settings.push_max_devices_per_user):
+            raise HTTPException(400, "Push device limit reached; revoke an old device first")
+        device = PushDevice(org_id=actor.org_id, user_id=actor.user.id, platform=data["platform"],
+                            token=data["token"], token_hash=data["token_hash"],
+                            p256dh=data["p256dh"], auth_secret=data["auth_secret"],
+                            device_name=data["device_name"], locale=data["locale"], timezone=data["timezone"],
+                            enabled=True, failure_count=0, last_seen_at=now, created_at=now, updated_at=now)
+        db.add(device)
+        created = True
+    db.flush()
+    audit(db, org_id=actor.org_id, actor_user_id=actor.user.id,
+          action="push.device_registered" if created else "push.device_refreshed",
+          resource_type="push_device", resource_id=str(device.id),
+          metadata={"platform": device.platform}, request=request)
+    db.commit()
+    out = _push_device_dict(device)
+    out["created"] = created
+    return out
+
+
+@router.delete("/push/devices/{device_id}")
+def revoke_push_device(device_id: int, request: Request,
+                       actor: Actor = Depends(resolve_actor), db: Session = Depends(get_db)):
+    d = db.get(PushDevice, device_id)
+    if not d or d.org_id != actor.org_id or d.user_id != actor.user.id:
+        raise HTTPException(404, "Push device not found")
+    now = datetime.now(timezone.utc)
+    _revoke_push_device(d, now)
+    for delivery in db.scalars(select(NotificationDelivery).where(
+            NotificationDelivery.org_id == actor.org_id,
+            NotificationDelivery.device_id == d.id,
+            NotificationDelivery.status.in_(("queued", "retry"))).with_for_update()).all():
+        delivery.status = "cancelled"
+        delivery.last_error = "device_revoked"
+        delivery.next_attempt_at = None
+        delivery.updated_at = now
+    audit(db, org_id=actor.org_id, actor_user_id=actor.user.id, action="push.device_revoked",
+          resource_type="push_device", resource_id=str(d.id), metadata={"platform": d.platform}, request=request)
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/platform/push/status")
+def platform_push_status(actor: Actor = Depends(resolve_actor), db: Session = Depends(get_db)):
+    if not _is_platform(actor):
+        raise HTTPException(403, "Platform staff required")
+    delivery_rows = db.execute(select(
+        NotificationDelivery.status, func.count(NotificationDelivery.id)
+    ).group_by(NotificationDelivery.status)).all()
+    channel_rows = db.execute(select(
+        NotificationDelivery.channel, NotificationDelivery.status, func.count(NotificationDelivery.id)
+    ).group_by(NotificationDelivery.channel, NotificationDelivery.status)).all()
+    device_rows = db.execute(select(
+        PushDevice.platform, func.count(PushDevice.id)
+    ).where(PushDevice.revoked_at.is_(None), PushDevice.enabled.is_(True)).group_by(PushDevice.platform)).all()
+    return {
+        "runtime": push.runtime_status(),
+        "deliveries_by_status": {str(k): int(v) for k, v in delivery_rows},
+        "deliveries_by_channel": [{"channel": c, "status": s, "count": int(n)} for c, s, n in channel_rows],
+        "active_devices_by_platform": {str(p): int(n) for p, n in device_rows},
+        "note": ("Providers remain disabled until server-side VAPID/FCM/APNs credentials are configured; "
+                 "no secrets or device tokens are exposed. Delivery counts include unconfigured state."),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -1033,9 +1247,10 @@ def create_task(body: TaskIn, request: Request, actor: Actor = Depends(resolve_a
     db.add(t)
     db.flush()
     if m:
-        db.add(Notification(org_id=actor.org_id, user_id=m.user_id, type="task_assigned",
-                            title=f"New task: {t.title}", body=f"Due {_iso(t.due_at) or 'unscheduled'}",
-                            resource_type="task", resource_id=str(t.id)))
+        push.create_notification(db, org_id=actor.org_id, user_id=m.user_id, type_="task_assigned",
+                                 title=f"New task: {t.title}", body=f"Due {_iso(t.due_at) or 'unscheduled'}",
+                                 resource_type="task", resource_id=str(t.id),
+                                 severity=push.SEVERITY_BY_PRIORITY.get(t.priority, "info"))
     audit(db, org_id=actor.org_id, actor_user_id=actor.user.id, action="task.created",
           resource_type="task", resource_id=str(t.id), metadata={"farm_id": farm.id, "title": t.title}, request=request)
     db.commit()
@@ -1088,8 +1303,10 @@ def update_task(task_id: int, body: TaskPatch, request: Request,
                 raise HTTPException(400, "Assignee does not have access to this farm")
         t.assignee_membership_id = body.assignee_membership_id
         if m:
-            db.add(Notification(org_id=actor.org_id, user_id=m.user_id, type="task_assigned",
-                                title=f"Task assigned: {t.title}", body=None, resource_type="task", resource_id=str(t.id)))
+            push.create_notification(db, org_id=actor.org_id, user_id=m.user_id, type_="task_assigned",
+                                     title=f"Task assigned: {t.title}", body=None, resource_type="task",
+                                     resource_id=str(t.id),
+                                     severity=push.SEVERITY_BY_PRIORITY.get(t.priority, "info"))
     if body.status is not None:
         t.status = body.status
         if body.status == "done":

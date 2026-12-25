@@ -1,0 +1,3 @@
+cryptography>=42
+h2>=4.4.1
+hpack>=4.2.0

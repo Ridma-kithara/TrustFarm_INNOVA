@@ -39,6 +39,19 @@ services:
       retries: 20
       start_period: 5s
 
+  # Self-hosted ClamAV daemon for chat media scanning. Private to the compose network.
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    volumes:
+      - clamavdata:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
   ai_service:
     build: ./ai_service
     restart: unless-stopped
@@ -86,8 +99,14 @@ services:
       MQTT_ADMIN_PASSWORD: ${MQTT_DYNSEC_PASSWORD:-trustfarm-dev-dynsec-admin-change-me}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173}
       TF_MEDIA_DIR: /var/lib/trustfarm/media
+      QUARANTINE_DIR: /var/lib/trustfarm/quarantine
+      CLAMAV_ENABLED: ${CLAMAV_ENABLED:-true}
+      CLAMAV_HOST: clamav
+      CLAMAV_PORT: "3310"
+      PUSH_WORKER_ENABLED: ${PUSH_WORKER_ENABLED:-true}
     volumes:
       - media_data:/var/lib/trustfarm/media
+      - quarantine_data:/var/lib/trustfarm/quarantine
     depends_on:
       db:
         condition: service_healthy
@@ -96,6 +115,8 @@ services:
       mqtt:
         condition: service_healthy
       ai_service:
+        condition: service_healthy
+      clamav:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
@@ -111,9 +132,9 @@ services:
     depends_on:
       backend:
         condition: service_healthy
-    ports: ["127.0.0.1:3000:80"]
+    ports: ["127.0.0.1:3000:8080"]
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1/healthz"]
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/healthz"]
       interval: 10s
       timeout: 3s
       retries: 10
@@ -155,3 +176,7 @@ volumes:
     name: trustfarm_innova2026_mqttdata
   media_data:
     name: trustfarm_innova2026_media
+  quarantine_data:
+    name: trustfarm_innova2026_quarantine
+  clamavdata:
+    name: trustfarm_innova2026_clamavdata
