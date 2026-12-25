@@ -8,7 +8,8 @@ import { useAuth } from "../lib/auth";
 import { useResource, useTheme } from "../lib/hooks";
 import { useI18n, type Lang } from "../lib/i18n";
 import { fmtDateTime, humanize, roleLabel, timeUntil } from "../lib/format";
-import type { NotificationPrefs, Organization } from "../lib/types";
+import type { NotificationPrefs, Organization, PushDevice } from "../lib/types";
+import { browserPushSupport, refreshWebPushIfGranted, registerWebPush, unregisterWebPush } from "../lib/push";
 import { StatusBadge } from "../components/Bits";
 import {
   Badge, Button, Card, ConfirmDialog, CopyButton, ErrorState, Field, InlineAlert, Input,
@@ -156,41 +157,135 @@ export default function SettingsPage() {
 
   /* ---------------- notifications ---------------- */
   const prefsRes = useResource(() => api.notificationPrefs(), [], { enabled: isCustomer && activeTab === "notifications" });
+  const browserTimezone = useMemo(() => {
+    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; }
+  }, []);
+  const timezoneOptions = useMemo(
+    () => Array.from(new Set([browserTimezone, ...COMMON_TIMEZONES])),
+    [browserTimezone],
+  );
+  const categoryLabels: Array<{ key: string; label: string; description: string }> = [
+    { key: "alerts", label: "Farm alerts", description: "Sensor trust, energy and alert notifications." },
+    { key: "tasks", label: "Tasks", description: "Task assignments and updates." },
+    { key: "work_orders", label: "Work orders", description: "Service work-order updates." },
+    { key: "chat", label: "Team chat", description: "Direct messages and mentions. Push previews never include message content." },
+    { key: "system", label: "System", description: "Account and workspace notices." },
+  ];
   const [prefs, setPrefs] = useState<NotificationPrefs>({
-    alert_severity_min: "warning", quiet_hours: {}, email_enabled: false, push_enabled: false, sms_enabled: false,
+    alert_severity_min: "warning", quiet_hours: {}, categories: {}, timezone: "UTC",
+    email_enabled: false, push_enabled: false, sms_enabled: false,
+  });
+  const [categories, setCategories] = useState<Record<string, boolean>>({
+    alerts: true, tasks: true, work_orders: true, chat: true, system: true,
   });
   const [quietStart, setQuietStart] = useState("");
   const [quietEnd, setQuietEnd] = useState("");
+  const [quietEnabled, setQuietEnabled] = useState(false);
+  const [quietCritical, setQuietCritical] = useState(true);
   const [prefsError, setPrefsError] = useState<string | null>(null);
   const [prefsBusy, setPrefsBusy] = useState(false);
   const [prefsLoaded, setPrefsLoaded] = useState(false);
   useEffect(() => {
     if (prefsRes.data && !prefsLoaded) {
-      setPrefs(prefsRes.data);
       const q = prefsRes.data.quiet_hours || {};
+      setPrefs({
+        ...prefsRes.data,
+        categories: prefsRes.data.categories || {},
+        timezone: prefsRes.data.timezone || browserTimezone || "UTC",
+      });
+      setCategories({
+        alerts: true, tasks: true, work_orders: true, chat: true, system: true,
+        ...(prefsRes.data.categories || {}),
+      });
       setQuietStart(typeof q.start === "string" ? q.start : "");
       setQuietEnd(typeof q.end === "string" ? q.end : "");
+      setQuietEnabled(q.enabled === true || (q.enabled === undefined && Boolean(q.start && q.end)));
+      setQuietCritical(q.allow_critical !== false);
       setPrefsLoaded(true);
     }
-  }, [prefsRes.data, prefsLoaded]);
+  }, [prefsRes.data, prefsLoaded, browserTimezone]);
 
   const savePrefs = async (e: FormEvent) => {
     e.preventDefault();
     if (prefsBusy) return;
     setPrefsError(null);
-    if ((quietStart && !quietEnd) || (!quietStart && quietEnd)) {
-      setPrefsError("Set both a quiet-hours start and end time, or leave both blank."); return;
+    if (quietEnabled && (!quietStart || !quietEnd)) {
+      setPrefsError("Set both a quiet-hours start and end time when quiet hours are enabled."); return;
     }
     setPrefsBusy(true);
     try {
-      const quiet_hours = quietStart && quietEnd ? { start: quietStart, end: quietEnd } : {};
-      const saved = await api.putNotificationPrefs({ ...prefs, quiet_hours });
-      setPrefs(saved);
+      const tz = prefs.timezone || browserTimezone || "UTC";
+      const quiet_hours = quietEnabled
+        ? { enabled: true, start: quietStart, end: quietEnd, timezone: tz, allow_critical: quietCritical }
+        : { enabled: false };
+      const saved = await api.putNotificationPrefs({
+        ...prefs, timezone: tz, categories, quiet_hours,
+      });
+      setPrefs({
+        ...saved,
+        categories: saved.categories || categories,
+        timezone: saved.timezone || tz,
+      });
+      setCategories({
+        alerts: true, tasks: true, work_orders: true, chat: true, system: true,
+        ...(saved.categories || categories),
+      });
+      setQuietEnabled(saved.quiet_hours?.enabled === true);
       toast.push("Notification preferences saved", "success");
     } catch (err) {
       setPrefsError(err instanceof Error ? err.message : "Could not save preferences");
     } finally {
       setPrefsBusy(false);
+    }
+  };
+
+  /* ---------------- browser / device push registry ---------------- */
+  const pushCfgRes = useResource(() => api.pushConfig(), [], { enabled: isCustomer && activeTab === "notifications" });
+  const devicesRes = useResource(() => api.pushDevices(), [], { enabled: isCustomer && activeTab === "notifications" });
+  const pushSupport = browserPushSupport();
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushError, setPushError] = useState<string | null>(null);
+  useEffect(() => {
+    if (isCustomer && activeTab === "notifications") void refreshWebPushIfGranted();
+  }, [isCustomer, activeTab]);
+  const enableBrowserPush = async () => {
+    if (pushBusy) return;
+    setPushBusy(true);
+    setPushError(null);
+    try {
+      await registerWebPush();
+      setPrefs((prev) => ({ ...prev, push_enabled: true }));
+      toast.push("This browser is registered for push notifications", "success");
+      void pushCfgRes.reload();
+      void devicesRes.reload();
+    } catch (err) {
+      setPushError(err instanceof Error ? err.message : "Could not enable browser push");
+    } finally {
+      setPushBusy(false);
+    }
+  };
+  const disableBrowserPush = async () => {
+    if (pushBusy) return;
+    setPushBusy(true);
+    setPushError(null);
+    try {
+      await unregisterWebPush();
+      toast.push("Browser push disabled on this device", "success");
+      void devicesRes.reload();
+    } catch (err) {
+      setPushError(err instanceof Error ? err.message : "Could not disable browser push");
+    } finally {
+      setPushBusy(false);
+    }
+  };
+  const revokeDevice = async (device: PushDevice) => {
+    setPushError(null);
+    try {
+      await api.revokePushDevice(device.id);
+      toast.push("Device revoked", "success");
+      void devicesRes.reload();
+    } catch (err) {
+      setPushError(err instanceof Error ? err.message : "Could not revoke device");
     }
   };
 
@@ -541,65 +636,161 @@ export default function SettingsPage() {
 
       {/* ------------------------------ Notifications ------------------------------ */}
       {activeTab === "notifications" && isCustomer && (
-        <Card>
-          <SectionHeader
-            eyebrow="Inbox & alerting"
-            title="Notification preferences"
-            subtitle="Choose which alerts appear in your in-app inbox and record your preferred delivery channels."
-          />
-          {prefsRes.error && !prefsRes.data ? (
-            <ErrorState message={prefsRes.error} onRetry={() => { setPrefsLoaded(false); void prefsRes.reload(); }} />
-          ) : prefsRes.loading && !prefsRes.data ? (
-            <LoadingBlock label="Loading notification preferences" rows={4} />
-          ) : (
-            <form className="stack-gap" onSubmit={savePrefs}>
-              {prefsError && <InlineAlert tone="danger" title="Could not save preferences">{prefsError}</InlineAlert>}
-              <div className="form-grid">
-                <Field label="Minimum alert severity for notifications" htmlFor="np-severity" required hint="Lower-severity alerts are still visible on the Alerts page and in reports.">
-                  <Select id="np-severity" value={prefs.alert_severity_min} onChange={(e) => setPrefs({ ...prefs, alert_severity_min: e.target.value })}>
-                    <option value="info">Info — everything</option>
-                    <option value="warning">Warning — warnings and critical</option>
-                    <option value="critical">Critical only</option>
-                  </Select>
-                </Field>
-                <div className="field">
-                  <span className="field-label">Quiet hours</span>
-                  <div className="quiet-row">
-                    <label className="quiet-field"><span>From</span><Input type="time" value={quietStart} onChange={(e) => setQuietStart(e.target.value)} aria-label="Quiet hours start" /></label>
-                    <label className="quiet-field"><span>To</span><Input type="time" value={quietEnd} onChange={(e) => setQuietEnd(e.target.value)} aria-label="Quiet hours end" /></label>
-                  </div>
-                  <p className="field-hint">Optional. In-app notifications are still recorded; quiet hours are stored for future delivery channels.</p>
+        <>
+          <Card>
+            <SectionHeader
+              eyebrow="Inbox & alerting"
+              title="Notification preferences"
+              subtitle="Choose which alerts appear in your in-app inbox, how push categories behave and when quiet hours apply."
+            />
+            {prefsRes.error && !prefsRes.data ? (
+              <ErrorState message={prefsRes.error} onRetry={() => { setPrefsLoaded(false); void prefsRes.reload(); }} />
+            ) : prefsRes.loading && !prefsRes.data ? (
+              <LoadingBlock label="Loading notification preferences" rows={4} />
+            ) : (
+              <form className="stack-gap" onSubmit={savePrefs}>
+                {prefsError && <InlineAlert tone="danger" title="Could not save preferences">{prefsError}</InlineAlert>}
+                <div className="form-grid">
+                  <Field label="Minimum alert severity for notifications" htmlFor="np-severity" required hint="Lower-severity alerts are still visible on the Alerts page and in reports.">
+                    <Select id="np-severity" value={prefs.alert_severity_min} onChange={(e) => setPrefs({ ...prefs, alert_severity_min: e.target.value })}>
+                      <option value="info">Info — everything</option>
+                      <option value="warning">Warning — warnings and critical</option>
+                      <option value="critical">Critical only</option>
+                    </Select>
+                  </Field>
+                  <Field label="Your timezone" htmlFor="np-timezone" required hint="Quiet hours and delivery timestamps use this timezone.">
+                    <Select id="np-timezone" value={prefs.timezone || "UTC"} onChange={(e) => setPrefs({ ...prefs, timezone: e.target.value })}>
+                      {timezoneOptions.map((zone) => <option key={zone} value={zone}>{zone}</option>)}
+                    </Select>
+                  </Field>
                 </div>
-              </div>
-              <div className="pref-toggles">
-                <Toggle
-                  checked={prefs.email_enabled}
-                  onChange={(v) => setPrefs({ ...prefs, email_enabled: v })}
-                  label="Email notifications"
-                  description="Record that you want email delivery for eligible notifications. Outbound email is not configured in this deployment, so no email will be sent yet."
-                />
-                <Toggle
-                  checked={prefs.push_enabled}
-                  onChange={(v) => setPrefs({ ...prefs, push_enabled: v })}
-                  label="Push notifications"
-                  description="Record that you want mobile/web push delivery. No push provider is connected in this deployment yet."
-                />
-                <Toggle
-                  checked={prefs.sms_enabled}
-                  onChange={(v) => setPrefs({ ...prefs, sms_enabled: v })}
-                  label="SMS notifications"
-                  description="Record that you want SMS delivery for urgent alerts. No SMS gateway is connected in this deployment yet."
-                />
-              </div>
-              <InlineAlert tone="info" title="In-app notifications are active">
-                The notification bell in the top bar shows in-app alerts, task assignments and support updates for this workspace. External email, push and SMS dispatch requires platform delivery providers to be configured.
+                <div className="pref-toggles">
+                  <Toggle
+                    checked={quietEnabled}
+                    onChange={(v) => {
+                      setQuietEnabled(v);
+                      if (v && !quietStart) setQuietStart("22:00");
+                      if (v && !quietEnd) setQuietEnd("06:00");
+                    }}
+                    label="Quiet hours"
+                    description="Suppress non-critical push delivery during the selected local time window. In-app notifications are still recorded."
+                  />
+                  {quietEnabled && (
+                    <>
+                      <div className="quiet-row">
+                        <label className="quiet-field"><span>From</span><Input type="time" value={quietStart} onChange={(e) => setQuietStart(e.target.value)} aria-label="Quiet hours start" required /></label>
+                        <label className="quiet-field"><span>To</span><Input type="time" value={quietEnd} onChange={(e) => setQuietEnd(e.target.value)} aria-label="Quiet hours end" required /></label>
+                      </div>
+                      <Toggle
+                        checked={quietCritical}
+                        onChange={setQuietCritical}
+                        label="Allow critical alerts during quiet hours"
+                        description="Critical farm alerts can still break through quiet hours when enabled."
+                      />
+                    </>
+                  )}
+                </div>
+                <div>
+                  <strong className="field-label">Push categories</strong>
+                  <p className="field-hint">Category switches apply to Web Push, FCM and APNs delivery. Chat push payloads never contain message text.</p>
+                  <div className="pref-toggles">
+                    {categoryLabels.map((cat) => (
+                      <Toggle
+                        key={cat.key}
+                        checked={categories[cat.key] !== false}
+                        onChange={(v) => setCategories({ ...categories, [cat.key]: v })}
+                        label={cat.label}
+                        description={cat.description}
+                      />
+                    ))}
+                  </div>
+                </div>
+                <div className="pref-toggles">
+                  <Toggle
+                    checked={prefs.email_enabled}
+                    onChange={(v) => setPrefs({ ...prefs, email_enabled: v })}
+                    label="Email notifications"
+                    description="Record that you want email delivery for eligible notifications. No outbound email gateway is configured in this deployment yet."
+                  />
+                  <Toggle
+                    checked={prefs.push_enabled}
+                    onChange={(v) => setPrefs({ ...prefs, push_enabled: v })}
+                    label="Push notifications"
+                    description="Allow push delivery to registered devices when a provider is configured server-side."
+                  />
+                  <Toggle
+                    checked={prefs.sms_enabled}
+                    onChange={(v) => setPrefs({ ...prefs, sms_enabled: v })}
+                    label="SMS notifications"
+                    description="Record that you want SMS delivery for urgent alerts. No SMS gateway is configured in this deployment yet."
+                  />
+                </div>
+                <InlineAlert tone="info" title="In-app inbox is always active">
+                  The notification bell shows in-app alerts, task assignments and support updates. Push delivery is sent only to registered devices and only while push is enabled and the category/severity/quiet-hour rules allow it.
+                </InlineAlert>
+                <div className="form-actions">
+                  <Button type="submit" variant="primary" loading={prefsBusy} icon={<Save size={15} />}>Save preferences</Button>
+                </div>
+              </form>
+            )}
+          </Card>
+
+          <Card>
+            <SectionHeader
+              eyebrow="Web Push, FCM & APNs"
+              title="Registered devices & browser push"
+              subtitle="Device tokens are stored server-side, never returned by APIs and revoked immediately on sign-out or invalid-token responses."
+            />
+            {!pushSupport.supported ? (
+              <InlineAlert tone="warning" title="Web Push unavailable in this browser">{pushSupport.reason || "This browser does not support Web Push."} Native iOS/Android devices can still register through the platform APIs once FCM/APNs credentials are configured.</InlineAlert>
+            ) : pushCfgRes.data && !pushCfgRes.data.web_push.enabled ? (
+              <InlineAlert tone="warning" title="Server push credentials not configured">
+                The push worker and device registry are running, but no VAPID key pair (web), FCM service account (Android) or APNs key (iOS) is configured in this deployment, so external push delivery is disabled. In-app notifications continue to work.
               </InlineAlert>
-              <div className="form-actions">
-                <Button type="submit" variant="primary" loading={prefsBusy} icon={<Save size={15} />}>Save preferences</Button>
+            ) : null}
+            {pushError && <InlineAlert tone="danger" title="Push action failed">{pushError}</InlineAlert>}
+            <div className="form-actions" style={{ justifyContent: "flex-start", marginTop: 12 }}>
+              <Button
+                variant="secondary"
+                icon={<Bell size={15} />}
+                loading={pushBusy}
+                disabled={!pushSupport.supported || !pushCfgRes.data?.web_push?.enabled}
+                onClick={() => void enableBrowserPush()}
+              >
+                Register this browser
+              </Button>
+              <Button variant="ghost" icon={<Trash2 size={15} />} onClick={() => void disableBrowserPush()} disabled={!pushSupport.supported || pushBusy}>
+                Disable this browser
+              </Button>
+            </div>
+            {devicesRes.loading && !devicesRes.data ? (
+              <LoadingBlock label="Loading registered devices" rows={2} />
+            ) : devicesRes.error && !devicesRes.data ? (
+              <ErrorState message={devicesRes.error} onRetry={() => void devicesRes.reload()} />
+            ) : (
+              <div className="stack-gap" style={{ marginTop: 14 }}>
+                {(devicesRes.data?.items || []).filter((d) => !d.revoked).length === 0 ? (
+                  <p className="muted small">No active push devices are registered for your account yet. Once credentials are configured, enable browser push here or register a native FCM/APNs token from the mobile app.</p>
+                ) : (
+                  (devicesRes.data?.items || []).filter((d) => !d.revoked).map((device) => (
+                    <div key={device.id} className="identity-row" style={{ alignItems: "center", justifyContent: "space-between" }}>
+                      <div className="identity-copy">
+                        <strong>{device.device_name || `${device.platform} device`}</strong>
+                        <span className="muted small">
+                          {device.platform.toUpperCase()} · {device.enabled ? "active" : "disabled"} · last seen {device.last_seen_at ? fmtDateTime(device.last_seen_at) : "—"}
+                        </span>
+                      </div>
+                      <Button variant="ghost" size="sm" icon={<Trash2 size={14} />} onClick={() => void revokeDevice(device)}>Revoke</Button>
+                    </div>
+                  ))
+                )}
+                <p className="field-hint">
+                  Registered push providers: {pushCfgRes.data ? Object.entries(pushCfgRes.data.platforms).map(([platform, info]) => `${platform}: ${info.configured ? "configured" : "not configured"}`).join(" · ") : "loading…"}. Worker: {pushCfgRes.data?.worker_running ? "running" : "not running"}.
+                </p>
               </div>
-            </form>
-          )}
-        </Card>
+            )}
+          </Card>
+        </>
       )}
 
       {/* ------------------------------ Organisation ------------------------------ */}

@@ -21,6 +21,7 @@ export type CallController = {
   camOn: boolean;
   note: string | null;
   error: string | null;
+  networkState: "ok" | "offline" | "reconnecting";
   startedAt: number | null;
   handleEvent: (type: string, data: Record<string, any>) => void;
   start: (conversationId: number, kind: "audio" | "video") => Promise<void>;
@@ -55,6 +56,7 @@ export function useCallController(opts: { meId: number | null; send: Sender; toa
   const [camOn, setCamOn] = useState(true);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [networkState, setNetworkState] = useState<"ok" | "offline" | "reconnecting">("ok");
   const [startedAt, setStartedAt] = useState<number | null>(null);
 
   const callRef = useRef<CallSession | null>(null);
@@ -66,6 +68,8 @@ export function useCallController(opts: { meId: number | null; send: Sender; toa
   const offeredRef = useRef<Set<number>>(new Set());
   const pendingIceRef = useRef<Map<number, RTCIceCandidateInit[]>>(new Map());
   const iceRef = useRef<IceConfig | null>(null);
+  const recoveryRef = useRef<Map<number, number>>(new Map());
+  const recoverPeerRef = useRef<(peerId: number, pc?: RTCPeerConnection) => void>(() => undefined);
 
   const setPhaseBoth = useCallback((next: Phase) => {
     phaseRef.current = next;
@@ -104,6 +108,8 @@ export function useCallController(opts: { meId: number | null; send: Sender; toa
     setStartedAt(null);
     setNote(null);
     setError(null);
+    setNetworkState("ok");
+    recoveryRef.current.clear();
   }, [setCallBoth, setIncomingBoth, setPhaseBoth]);
 
   useEffect(() => () => { cleanup(); }, [cleanup]);
@@ -181,9 +187,14 @@ export function useCallController(opts: { meId: number | null; send: Sender; toa
       setRemoteStreams((prev) => ({ ...prev, [peerId]: stream }));
     };
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === "failed") {
+      if (pc.connectionState === "connected") {
+        setError(null);
+        setNetworkState(typeof navigator !== "undefined" && navigator.onLine === false ? "offline" : "ok");
+        recoveryRef.current.delete(peerId);
+      } else if (pc.connectionState === "failed" || pc.connectionState === "disconnected") {
         setError("connection-trouble");
-        try { pc.restartIce(); } catch { /* ignore */ }
+        setNetworkState("reconnecting");
+        recoverPeerRef.current(peerId, pc);
       }
     };
     pcsRef.current.set(peerId, pc);
@@ -198,26 +209,40 @@ export function useCallController(opts: { meId: number | null; send: Sender; toa
     }
   }, []);
 
-  const createOffer = useCallback(async (peerId: number) => {
+  const createOffer = useCallback(async (peerId: number, opts?: { iceRestart?: boolean }) => {
     const active = callRef.current;
-    if (!active || offeredRef.current.has(peerId)) return;
+    const restart = Boolean(opts?.iceRestart);
+    if (!active) return;
+    if (!restart && offeredRef.current.has(peerId)) return;
+    if (restart) {
+      const existing = pcsRef.current.get(peerId);
+      if (!existing || existing.signalingState !== "stable") return;
+    }
     offeredRef.current.add(peerId);
     try {
       await ensureLocal(active.kind);
       if (callRef.current?.id !== active.id) return;
       const pc = await createPeer(peerId, active.kind);
-      const offer = await pc.createOffer();
+      const offer = await pc.createOffer(restart ? { iceRestart: true } : undefined);
       await pc.setLocalDescription(offer);
-      sendSignal(active.id, peerId, { type: "offer", sdp: pc.localDescription?.sdp || offer.sdp });
+      sendSignal(active.id, peerId, {
+        type: "offer", sdp: pc.localDescription?.sdp || offer.sdp, ...(restart ? { restart: true } : {}),
+      });
     } catch {
-      offeredRef.current.delete(peerId);
+      if (!restart) offeredRef.current.delete(peerId);
     }
   }, [createPeer, ensureLocal, sendSignal]);
 
   const handleSignal = useCallback(async (from: number, sig: Record<string, any>) => {
     const active = callRef.current;
+    const myId = meRef.current;
     if (!active || typeof sig?.type !== "string") return;
-    if (sig.type === "offer" && typeof sig.sdp === "string") {
+    if (sig.type === "ice-restart" || (sig.type === "renegotiate" && typeof sig.sdp !== "string")) {
+      // Lower user id is the polite/offer owner; ask it for an ICE-restarting offer.
+      if (myId !== null && myId < from) void createOffer(from, { iceRestart: true });
+      return;
+    }
+    if ((sig.type === "offer" || sig.type === "renegotiate") && typeof sig.sdp === "string") {
       try {
         await ensureLocal(active.kind);
         const pc = await createPeer(from, active.kind);
@@ -228,6 +253,7 @@ export function useCallController(opts: { meId: number | null; send: Sender; toa
         sendSignal(active.id, from, { type: "answer", sdp: pc.localDescription?.sdp || answer.sdp });
       } catch {
         setError("negotiation-failed");
+        setNetworkState("reconnecting");
       }
       return;
     }
@@ -260,7 +286,65 @@ export function useCallController(opts: { meId: number | null; send: Sender; toa
         pendingIceRef.current.set(from, queue);
       }
     }
-  }, [createPeer, ensureLocal, flushIce, sendSignal]);
+  }, [createOffer, createPeer, ensureLocal, flushIce, sendSignal]);
+
+  useEffect(() => {
+    recoverPeerRef.current = (peerId: number, pc?: RTCPeerConnection) => {
+      const active = callRef.current;
+      const myId = meRef.current;
+      const conn = pc || pcsRef.current.get(peerId);
+      if (!active || myId === null || !conn) return;
+      const now = Date.now();
+      const last = recoveryRef.current.get(peerId) || 0;
+      if (now - last < 6000) return;
+      recoveryRef.current.set(peerId, now);
+      if (myId < peerId) {
+        void createOffer(peerId, { iceRestart: true });
+      } else {
+        sendSignal(active.id, peerId, { type: "ice-restart" });
+      }
+    };
+  }, [createOffer, sendSignal]);
+
+  useEffect(() => {
+    const tryRecoverAll = () => {
+      if (phaseRef.current !== "active" && phaseRef.current !== "connecting") return;
+      pcsRef.current.forEach((pc, peerId) => {
+        if (pc.connectionState === "failed" || pc.connectionState === "disconnected" || navigator.onLine === false) return;
+        recoverPeerRef.current(peerId, pc);
+      });
+    };
+    const onOnline = () => {
+      setNetworkState("ok");
+      tryRecoverAll();
+    };
+    const onOffline = () => { setNetworkState("offline"); };
+    const onNetChange = () => {
+      if (phaseRef.current === "active" || phaseRef.current === "connecting") {
+        setNetworkState("reconnecting");
+        tryRecoverAll();
+      }
+    };
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    const connection = (navigator as any).connection;
+    try { connection?.addEventListener?.("change", onNetChange); } catch { /* unsupported */ }
+    const timer = window.setInterval(() => {
+      if (phaseRef.current !== "active" && phaseRef.current !== "connecting") return;
+      if (navigator.onLine === false) { setNetworkState("offline"); return; }
+      pcsRef.current.forEach((pc, peerId) => {
+        if (pc.connectionState === "failed" || pc.connectionState === "disconnected") {
+          recoverPeerRef.current(peerId, pc);
+        }
+      });
+    }, 8000);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      try { connection?.removeEventListener?.("change", onNetChange); } catch { /* unsupported */ }
+      window.clearInterval(timer);
+    };
+  }, []);
 
   const handleEvent = useCallback((type: string, data: Record<string, any>) => {
     const myId = meRef.current;
@@ -400,7 +484,7 @@ export function useCallController(opts: { meId: number | null; send: Sender; toa
   }, []);
 
   return {
-    call, incoming, phase, localStream, remoteStreams, micOn, camOn, note, error, startedAt,
+    call, incoming, phase, localStream, remoteStreams, micOn, camOn, note, error, networkState, startedAt,
     handleEvent, start, accept, decline, hangup, toggleMic, toggleCam,
   };
 }
@@ -446,7 +530,7 @@ function CallTimer({ since }: { since: number }) {
 export function CallOverlay({ controller, meId }: { controller: CallController; meId: number | null }) {
   const { t } = useI18n();
   const {
-    call, incoming, phase, localStream, remoteStreams, micOn, camOn, note, error, startedAt,
+    call, incoming, phase, localStream, remoteStreams, micOn, camOn, note, error, networkState, startedAt,
     accept, decline, hangup, toggleMic, toggleCam,
   } = controller;
   if (phase === "idle") return null;
@@ -542,7 +626,8 @@ export function CallOverlay({ controller, meId }: { controller: CallController; 
 
             {note === "cam-unavailable" && <p className="call-note" role="status">{t("chat.callNoMedia")}</p>}
             {note === "listen-only" && <p className="call-note" role="status">{t("chat.callNoMedia")}</p>}
-            {error === "connection-trouble" && <p className="call-note is-warn" role="status">{t("chat.callNoTurn")}</p>}
+            {networkState === "offline" && <p className="call-note is-warn" role="status">{t("chat.callOffline")}</p>}
+            {networkState === "reconnecting" && phase === "active" && <p className="call-note is-warn" role="status">{t("chat.callReconnecting")}</p>}
             {error === "negotiation-failed" && <p className="call-note is-warn" role="status">{t("chat.callNoTurn")}</p>}
 
             <div className="call-controls">

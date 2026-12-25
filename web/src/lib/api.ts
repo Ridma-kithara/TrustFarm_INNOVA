@@ -5,8 +5,7 @@ import type {
   EnergyDecision, Equipment, ExportJob, Farm, FleetHealth, Harvest, Invitation, Me, Member, NotificationItem,
   NotificationPrefs, OfficerZone, Organization, PlatformFarmRef, PlatformStaff, ReportOverview, ResourceLog,
   ServiceGrant, SupportTicket, Task, TaskUpdate, TrustFlag, TrustInfo, WorkOrder, Zone, ZoneProfile,
-  ZoneReading, ZoneStatus,
-} from "./types";
+  ZoneReading, ZoneStatus, PushConfig, PushDevice } from "./types";
 
 export const API_BASE = (import.meta.env.VITE_API_URL ?? "/api").replace(/\/$/, "");
 const V1 = `${API_BASE}/v1`;
@@ -347,6 +346,10 @@ export const api = {
   readAllNotifications: () => post<{ ok: boolean }>("/notifications/read-all", {}),
   notificationPrefs: () => get<NotificationPrefs>("/notifications/preferences"),
   putNotificationPrefs: (body: NotificationPrefs) => put<NotificationPrefs>("/notifications/preferences", body),
+  pushConfig: () => get<PushConfig>("/push/config"),
+  pushDevices: () => get<{ items: PushDevice[]; active: number; max_devices: number }>("/push/devices"),
+  registerPushDevice: (body: Record<string, unknown>) => post<PushDevice>("/push/devices", body),
+  revokePushDevice: (id: number) => del<{ ok: boolean }>(`/push/devices/${id}`),
 
   tasks: (status?: string) => get<Task[]>("/tasks", status ? { status } : undefined),
   createTask: (body: Record<string, unknown>) => post<Task>("/tasks", body),

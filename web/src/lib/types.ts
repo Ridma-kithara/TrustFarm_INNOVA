@@ -165,6 +165,7 @@ export type Alert = {
 export type NotificationItem = {
   id: number;
   type: string;
+  severity?: string;
   title: string;
   body: string | null;
   resource_type: string | null;
@@ -176,9 +177,35 @@ export type NotificationItem = {
 export type NotificationPrefs = {
   alert_severity_min: string;
   quiet_hours: Record<string, unknown>;
+  categories?: Record<string, boolean>;
+  timezone?: string;
   email_enabled: boolean;
   push_enabled: boolean;
   sms_enabled: boolean;
+};
+
+export type PushDevice = {
+  id: number;
+  platform: "web" | "android" | "ios" | string;
+  device_name: string | null;
+  enabled: boolean;
+  revoked: boolean;
+  revoked_at: string | null;
+  locale: string | null;
+  timezone: string | null;
+  failure_count: number;
+  last_seen_at: string | null;
+  last_success_at: string | null;
+  last_failure_at: string | null;
+  created_at: string | null;
+};
+
+export type PushConfig = {
+  web_push: { enabled: boolean; vapid_public_key: string | null };
+  platforms: Record<string, { provider: string; configured: boolean }>;
+  push_enabled: boolean;
+  categories: string[];
+  worker_running: boolean;
 };
 
 export type Task = {

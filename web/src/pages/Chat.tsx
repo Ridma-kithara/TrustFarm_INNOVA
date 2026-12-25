@@ -283,7 +283,7 @@ const MessageBubble = function MessageBubble({
         {!pending && !deleted && (
           <div className="wa-actions" role="group" aria-label="Message actions">
             {canReact && (
-              <button type="button" onClick={() => setPickerOpen((v) => !v)} aria-label={t("chat.star") + " / " + t("common.reply")} title="React" aria-expanded={pickerOpen}>
+              <button type="button" onClick={() => setPickerOpen((v) => !v)} aria-label={t("chat.react")} title={t("chat.react")} aria-expanded={pickerOpen}>
                 <Smile size={15} />
               </button>
             )}
@@ -1556,8 +1556,8 @@ export default function ChatPage() {
                         type="submit"
                         className="wa-send-btn"
                         disabled={sendBusy || uploadBusy || (editTarget ? !editDraft.trim() : !draft.trim())}
-                        aria-label={editTarget ? t("chat.saveEdit") : t("chat.send")}
-                        title={editTarget ? t("chat.saveEdit") : t("chat.send")}
+                        aria-label={editTarget ? t("chat.saveEdit") : t("common.send")}
+                        title={editTarget ? t("chat.saveEdit") : t("common.send")}
                       >
                         {sendBusy ? <span className="wa-spinner" aria-hidden="true" /> : editTarget ? <Check size={19} /> : <Send size={18} />}
                       </button>
