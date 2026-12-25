@@ -79,6 +79,33 @@ class AppController extends ChangeNotifier {
   bool assistantSending = false;
   String? assistantError;
 
+  // Notifications, push and field operations
+  List<NotificationItem> notifications = const [];
+  int unreadNotifications = 0;
+  bool notificationsLoading = false;
+  bool notificationsOffline = false;
+  String? notificationsError;
+
+  NotificationPrefs? notificationPrefs;
+  bool prefsLoading = false;
+  String? prefsError;
+  bool prefsSaving = false;
+
+  PushConfigInfo? pushConfig;
+  List<PushDeviceInfo> pushDevices = const [];
+  String? pushError;
+
+  List<TrustTask> tasks = const [];
+  List<WorkOrder> workOrders = const [];
+  bool fieldLoading = false;
+  bool fieldOffline = false;
+  String? fieldError;
+  bool fieldSaving = false;
+
+  List<ChatContact> chatContacts = const [];
+  IceConfig? iceConfig;
+  Map<int, List<CallSession>> callsByConversation = const {};
+
   Timer? _poller;
   AppLifecycleListener? _lifecycle;
   bool _started = false;
@@ -193,7 +220,8 @@ class AppController extends ChangeNotifier {
     return rows;
   }
 
-  Future<ChatMessage?> sendChatMessage(int conversationId, String body) async {
+  Future<ChatMessage?> sendChatMessage(int conversationId, String body,
+      {int? replyToId}) async {
     final text = body.trim();
     if (text.isEmpty) return null;
     chatError = null;
@@ -203,6 +231,7 @@ class AppController extends ChangeNotifier {
         text,
         clientMessageId:
             'm-${DateTime.now().microsecondsSinceEpoch}-${text.hashCode.abs()}',
+        replyToId: replyToId,
       );
       final existing = chatMessages[conversationId] ?? const <ChatMessage>[];
       if (!existing.any((m) => m.id == message.id)) {
@@ -381,6 +410,657 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  // ------------------------------------------------- notifications & push
+
+  Future<void> refreshNotifications() async {
+    if (phase != SessionPhase.signedIn) return;
+    notificationsLoading = true;
+    notificationsError = null;
+    notifyListeners();
+    try {
+      final result = await api.notifications();
+      notifications = result.data.items;
+      unreadNotifications = result.data.unread;
+      notificationsOffline = result.offline;
+    } on UnauthorizedFailure {
+      await signOut();
+      return;
+    } on ApiFailure catch (failure) {
+      notificationsError = failure.message;
+    } catch (_) {
+      notificationsError = 'Unable to load notifications. Please try again.';
+    } finally {
+      notificationsLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> markNotificationRead(int id) async {
+    notificationsError = null;
+    try {
+      await api.markNotificationRead(id);
+      notifications = [
+        for (final n in notifications)
+          if (n.id == id)
+            NotificationItem(
+              id: n.id,
+              type: n.type,
+              severity: n.severity,
+              title: n.title,
+              body: n.body,
+              resourceType: n.resourceType,
+              resourceId: n.resourceId,
+              readAt: DateTime.now(),
+              createdAt: n.createdAt,
+            )
+          else
+            n,
+      ];
+      unreadNotifications =
+          notifications.where((n) => !n.read).length;
+      notifyListeners();
+      return true;
+    } on ApiFailure catch (failure) {
+      notificationsError = failure.message;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      notificationsError = 'Could not mark notification as read.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> markAllNotificationsRead() async {
+    notificationsError = null;
+    try {
+      await api.markAllNotificationsRead();
+      final now = DateTime.now();
+      notifications = [
+        for (final n in notifications)
+          if (n.read)
+            n
+          else
+            NotificationItem(
+              id: n.id,
+              type: n.type,
+              severity: n.severity,
+              title: n.title,
+              body: n.body,
+              resourceType: n.resourceType,
+              resourceId: n.resourceId,
+              readAt: now,
+              createdAt: n.createdAt,
+            ),
+      ];
+      unreadNotifications = 0;
+      notifyListeners();
+      return true;
+    } on ApiFailure catch (failure) {
+      notificationsError = failure.message;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      notificationsError = 'Could not mark notifications as read.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<void> loadNotificationPrefs() async {
+    if (phase != SessionPhase.signedIn) return;
+    prefsLoading = true;
+    prefsError = null;
+    notifyListeners();
+    try {
+      notificationPrefs = await api.notificationPrefs();
+    } on ApiFailure catch (failure) {
+      prefsError = failure.message;
+    } catch (_) {
+      prefsError = 'Unable to load notification preferences.';
+    } finally {
+      prefsLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> saveNotificationPrefs(NotificationPrefs prefs) async {
+    prefsSaving = true;
+    prefsError = null;
+    notifyListeners();
+    try {
+      notificationPrefs = await api.updateNotificationPrefs(prefs);
+      return true;
+    } on ApiFailure catch (failure) {
+      prefsError = failure.message;
+      return false;
+    } catch (_) {
+      prefsError = 'Unable to save notification preferences.';
+      return false;
+    } finally {
+      prefsSaving = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> loadPushSettings() async {
+    if (phase != SessionPhase.signedIn) return;
+    pushError = null;
+    try {
+      final results = await Future.wait<Object>([
+        api.pushConfig(),
+        api.pushDevices(),
+      ]);
+      pushConfig = results[0] as PushConfigInfo;
+      pushDevices = results[1] as List<PushDeviceInfo>;
+    } on ApiFailure catch (failure) {
+      pushError = failure.message;
+    } catch (_) {
+      pushError = 'Unable to load push device settings.';
+    } finally {
+      notifyListeners();
+    }
+  }
+
+  Future<bool> registerPushDevice({
+    required String platform,
+    required String token,
+    String? deviceName,
+    String? locale,
+    String? timezone,
+  }) async {
+    pushError = null;
+    try {
+      await api.registerPushDevice(
+        platform: platform,
+        token: token,
+        deviceName: deviceName,
+        locale: locale,
+        timezone: timezone,
+      );
+      await loadPushSettings();
+      return true;
+    } on ApiFailure catch (failure) {
+      pushError = failure.message;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      pushError = 'Device token could not be registered.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> revokePushDevice(int id) async {
+    pushError = null;
+    try {
+      await api.revokePushDevice(id);
+      await loadPushSettings();
+      return true;
+    } on ApiFailure catch (failure) {
+      pushError = failure.message;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      pushError = 'Could not revoke push device.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  // ----------------------------------------------------------- field ops
+
+  Future<void> refreshFieldOps() async {
+    if (phase != SessionPhase.signedIn) return;
+    fieldLoading = true;
+    fieldError = null;
+    notifyListeners();
+    try {
+      final results = await Future.wait<Object>([
+        api.tasks(),
+        api.workOrders(),
+      ]);
+      final taskRes = results[0] as Fetched<List<TrustTask>>;
+      final orderRes = results[1] as Fetched<List<WorkOrder>>;
+      tasks = taskRes.data;
+      workOrders = orderRes.data;
+      fieldOffline = taskRes.offline || orderRes.offline;
+    } on UnauthorizedFailure {
+      await signOut();
+      return;
+    } on ApiFailure catch (failure) {
+      fieldError = failure.message;
+    } catch (_) {
+      fieldError = 'Unable to load field operations. Please try again.';
+    } finally {
+      fieldLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<TrustTask?> createTask({
+    required int farmId,
+    required String title,
+    int? zoneId,
+    String? description,
+    String priority = 'normal',
+  }) async {
+    if (title.trim().length < 2) return null;
+    fieldSaving = true;
+    fieldError = null;
+    notifyListeners();
+    try {
+      final created = await api.createTask(
+        farmId: farmId,
+        title: title,
+        zoneId: zoneId,
+        description: description,
+        priority: priority,
+      );
+      tasks = [created, ...tasks];
+      return created;
+    } on ApiFailure catch (failure) {
+      fieldError = failure.message;
+      return null;
+    } catch (_) {
+      fieldError = 'Task could not be created.';
+      return null;
+    } finally {
+      fieldSaving = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> updateTaskStatus(int taskId, String status) async {
+    fieldSaving = true;
+    fieldError = null;
+    notifyListeners();
+    try {
+      final updated = await api.updateTask(taskId, status: status);
+      tasks = [
+        for (final t in tasks)
+          if (t.id == taskId) updated else t,
+      ];
+      return true;
+    } on ApiFailure catch (failure) {
+      fieldError = failure.message;
+      return false;
+    } catch (_) {
+      fieldError = 'Task could not be updated.';
+      return false;
+    } finally {
+      fieldSaving = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> addTaskUpdate(int taskId, String body) async {
+    if (body.trim().isEmpty) return false;
+    fieldError = null;
+    try {
+      await api.addTaskUpdate(taskId, body.trim());
+      return true;
+    } on ApiFailure catch (failure) {
+      fieldError = failure.message;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      fieldError = 'Task update could not be saved.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<WorkOrder?> createWorkOrder({
+    required int farmId,
+    String type = 'inspect',
+    String? notes,
+  }) async {
+    fieldSaving = true;
+    fieldError = null;
+    notifyListeners();
+    try {
+      final created = await api.createWorkOrder(
+          farmId: farmId, type: type, notes: notes);
+      workOrders = [created, ...workOrders];
+      return created;
+    } on ApiFailure catch (failure) {
+      fieldError = failure.message;
+      return null;
+    } catch (_) {
+      fieldError = 'Work order could not be created.';
+      return null;
+    } finally {
+      fieldSaving = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> updateWorkOrderStatus(int id, String status) async {
+    fieldSaving = true;
+    fieldError = null;
+    notifyListeners();
+    try {
+      final updated = await api.updateWorkOrder(id, status: status);
+      workOrders = [
+        for (final w in workOrders)
+          if (w.id == id) updated else w,
+      ];
+      return true;
+    } on ApiFailure catch (failure) {
+      fieldError = failure.message;
+      return false;
+    } catch (_) {
+      fieldError = 'Work order could not be updated.';
+      return false;
+    } finally {
+      fieldSaving = false;
+      notifyListeners();
+    }
+  }
+
+  // --------------------------------------------------------------- chat extras
+
+  Future<void> loadContacts() async {
+    try {
+      chatContacts = (await api.chatContacts()).data;
+      notifyListeners();
+    } on ApiFailure catch (failure) {
+      chatError = failure.message;
+      notifyListeners();
+    }
+  }
+
+  Future<ChatConversation?> createConversation({
+    String type = 'group',
+    String? name,
+    String? description,
+    List<int> participantUserIds = const [],
+  }) async {
+    chatError = null;
+    try {
+      final created = await api.createConversation(
+        type: type,
+        name: name,
+        description: description,
+        farmId: selectedZone?.farmId,
+        participantUserIds: participantUserIds,
+      );
+      conversations = [created, ...conversations];
+      selectedConversationId = created.id;
+      chatMessages = {...chatMessages, created.id: const []};
+      notifyListeners();
+      return created;
+    } on ApiFailure catch (failure) {
+      chatError = failure.message;
+      notifyListeners();
+      return null;
+    } catch (_) {
+      chatError = 'Conversation could not be created.';
+      notifyListeners();
+      return null;
+    }
+  }
+
+  Future<ChatConversation?> updateConversation(int id,
+      {String? name, String? description}) async {
+    chatError = null;
+    try {
+      final updated = await api.updateConversation(id,
+          name: name, description: description);
+      conversations = [
+        for (final c in conversations)
+          if (c.id == id) updated else c,
+      ];
+      notifyListeners();
+      return updated;
+    } on ApiFailure catch (failure) {
+      chatError = failure.message;
+      notifyListeners();
+      return null;
+    } catch (_) {
+      chatError = 'Conversation could not be updated.';
+      notifyListeners();
+      return null;
+    }
+  }
+
+  Future<bool> addParticipant(int conversationId, int userId) async {
+    chatError = null;
+    try {
+      final updated = await api.addParticipant(conversationId, userId);
+      conversations = [
+        for (final c in conversations)
+          if (c.id == conversationId) updated else c,
+      ];
+      notifyListeners();
+      return true;
+    } on ApiFailure catch (failure) {
+      chatError = failure.message;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      chatError = 'Participant could not be added.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> removeParticipant(int conversationId, int userId) async {
+    chatError = null;
+    try {
+      await api.removeParticipant(conversationId, userId);
+      if (userId == user?.id) {
+        conversations =
+            conversations.where((c) => c.id != conversationId).toList();
+        if (selectedConversationId == conversationId) {
+          selectedConversationId = null;
+        }
+      } else {
+        final existing = conversations
+            .where((c) => c.id == conversationId)
+            .firstOrNull;
+        if (existing != null) {
+          final updated = ChatConversation(
+            id: existing.id,
+            type: existing.type,
+            title: existing.title,
+            description: existing.description,
+            participants: existing.participants
+                .where((p) => p.userId != userId)
+                .toList(),
+            lastMessage: existing.lastMessage,
+            lastMessageAt: existing.lastMessageAt,
+            unreadCount: existing.unreadCount,
+            pinned: existing.pinned,
+            muted: existing.muted,
+            archived: existing.archived,
+            canManage: existing.canManage,
+            isOwner: existing.isOwner,
+          );
+          conversations = [
+            for (final c in conversations)
+              if (c.id == conversationId) updated else c,
+          ];
+        }
+      }
+      notifyListeners();
+      return true;
+    } on ApiFailure catch (failure) {
+      chatError = failure.message;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      chatError = 'Participant could not be removed.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> updateConversationState(int conversationId,
+      {bool? muted, bool? pinned, bool? archived}) async {
+    chatError = null;
+    try {
+      final updated = await api.updateConversationState(conversationId,
+          muted: muted, pinned: pinned, archived: archived);
+      if (archived == true) {
+        conversations =
+            conversations.where((c) => c.id != conversationId).toList();
+        if (selectedConversationId == conversationId) {
+          selectedConversationId = null;
+        }
+      } else {
+        conversations = [
+          for (final c in conversations)
+            if (c.id == conversationId) updated else c,
+        ];
+      }
+      notifyListeners();
+      return true;
+    } on ApiFailure catch (failure) {
+      chatError = failure.message;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      chatError = 'Conversation state could not be updated.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> editMessage(
+      int conversationId, int messageId, String body) async {
+    chatError = null;
+    try {
+      await api.editMessage(conversationId, messageId, body.trim());
+      await loadChatMessages(conversationId);
+      return true;
+    } on ApiFailure catch (failure) {
+      chatError = failure.message;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      chatError = 'Message could not be edited.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> deleteMessage(int conversationId, int messageId) async {
+    chatError = null;
+    try {
+      await api.deleteMessage(conversationId, messageId);
+      await loadChatMessages(conversationId);
+      return true;
+    } on ApiFailure catch (failure) {
+      chatError = failure.message;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      chatError = 'Message could not be deleted.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> toggleReaction(
+      int conversationId, int messageId, String emoji) async {
+    chatError = null;
+    try {
+      await api.toggleReaction(conversationId, messageId, emoji);
+      await loadChatMessages(conversationId);
+      return true;
+    } on ApiFailure catch (failure) {
+      chatError = failure.message;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      chatError = 'Reaction could not be updated.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> toggleStar(int conversationId, int messageId) async {
+    try {
+      await api.toggleStar(conversationId, messageId);
+      await loadChatMessages(conversationId);
+      return true;
+    } on ApiFailure catch (failure) {
+      chatError = failure.message;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> togglePin(int conversationId, int messageId) async {
+    try {
+      await api.togglePin(conversationId, messageId);
+      await loadChatMessages(conversationId);
+      return true;
+    } on ApiFailure catch (failure) {
+      chatError = failure.message;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  // ---------------------------------------------------------------- calls
+
+  Future<IceConfig?> loadIceConfig() async {
+    try {
+      iceConfig = await api.iceConfig();
+      notifyListeners();
+      return iceConfig;
+    } on ApiFailure catch (failure) {
+      chatError = failure.message;
+      notifyListeners();
+      return null;
+    }
+  }
+
+  Future<void> loadCalls(int conversationId) async {
+    try {
+      final rows = await api.conversationCalls(conversationId);
+      callsByConversation = {...callsByConversation, conversationId: rows};
+      notifyListeners();
+    } on ApiFailure catch (failure) {
+      chatError = failure.message;
+      notifyListeners();
+    }
+  }
+
+  Future<CallSession?> startCall(int conversationId, {String kind = 'audio'}) async {
+    chatError = null;
+    try {
+      final call = await api.startCall(conversationId, kind: kind);
+      await loadCalls(conversationId);
+      return call;
+    } on ApiFailure catch (failure) {
+      chatError = failure.message;
+      notifyListeners();
+      return null;
+    }
+  }
+
+  Future<CallSession?> callAction(
+      int conversationId, int callId, String action) async {
+    chatError = null;
+    try {
+      final CallSession call = switch (action) {
+        'accept' => await api.acceptCall(callId),
+        'decline' => await api.declineCall(callId),
+        _ => await api.endCall(callId),
+      };
+      await loadCalls(conversationId);
+      return call;
+    } on ApiFailure catch (failure) {
+      chatError = failure.message;
+      notifyListeners();
+      return null;
+    }
+  }
+
   Future<void> signOut() async {
     _poller?.cancel();
     _poller = null;
@@ -410,6 +1090,20 @@ class AppController extends ChangeNotifier {
     assistantError = null;
     selectedConversationId = null;
     selectedAssistantThreadId = null;
+    notifications = const [];
+    unreadNotifications = 0;
+    notificationsError = null;
+    notificationPrefs = null;
+    prefsError = null;
+    pushConfig = null;
+    pushDevices = const [];
+    pushError = null;
+    tasks = const [];
+    workOrders = const [];
+    fieldError = null;
+    chatContacts = const [];
+    iceConfig = null;
+    callsByConversation = const {};
     _started = false;
     notifyListeners();
   }

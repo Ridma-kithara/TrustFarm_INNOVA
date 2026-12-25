@@ -373,6 +373,8 @@ class ChatConversation {
     this.pinned = false,
     this.muted = false,
     this.archived = false,
+    this.canManage = false,
+    this.isOwner = false,
   });
 
   final int id;
@@ -386,6 +388,8 @@ class ChatConversation {
   final bool pinned;
   final bool muted;
   final bool archived;
+  final bool canManage;
+  final bool isOwner;
 
   bool get isGroup => type != 'direct';
 
@@ -408,12 +412,65 @@ class ChatConversation {
           ? asText(last['body'], fallback: '')
           : null,
       lastMessageAt: last is Map<String, dynamic> ? asDate(last['created_at']) : null,
-      unreadCount: asInt(json['unread_count']) ?? 0,
+      unreadCount: asInt(json['unread_count']) ?? asInt(json['unread']) ?? 0,
       pinned: json['pinned'] == true,
       muted: json['muted'] == true,
       archived: json['archived'] == true,
+      canManage: json['can_manage'] == true,
+      isOwner: json['is_owner'] == true,
     );
   }
+}
+
+class ChatReaction {
+  const ChatReaction({required this.emoji, required this.count, this.mine = false});
+
+  final String emoji;
+  final int count;
+  final bool mine;
+
+  factory ChatReaction.fromJson(Map<String, dynamic> json) => ChatReaction(
+        emoji: asText(json['emoji'], fallback: '?'),
+        count: asInt(json['count']) ?? 1,
+        mine: json['mine'] == true,
+      );
+}
+
+class ChatAttachment {
+  const ChatAttachment({
+    required this.id,
+    required this.filename,
+    this.mime = '',
+    this.sizeBytes = 0,
+    this.kind = 'file',
+    this.durationMs,
+    this.scanStatus = 'pending',
+    this.scanEngine,
+  });
+
+  final int id;
+  final String filename;
+  final String mime;
+  final int sizeBytes;
+  final String kind;
+  final int? durationMs;
+  final String scanStatus;
+  final String? scanEngine;
+
+  bool get isImage => kind == 'image' || mime.startsWith('image/');
+  bool get isVoice => kind == 'voice' || mime.startsWith('audio/');
+  bool get isClean => scanStatus == 'clean';
+
+  factory ChatAttachment.fromJson(Map<String, dynamic> json) => ChatAttachment(
+        id: asInt(json['id']) ?? 0,
+        filename: asText(json['filename'], fallback: 'Attachment'),
+        mime: asText(json['mime']),
+        sizeBytes: asInt(json['size_bytes']) ?? 0,
+        kind: asText(json['kind'], fallback: 'file'),
+        durationMs: asInt(json['duration_ms']),
+        scanStatus: asText(json['scan_status'], fallback: 'pending'),
+        scanEngine: json['scan_engine'] is String ? json['scan_engine'] as String : null,
+      );
 }
 
 class ChatMessage {
@@ -425,10 +482,14 @@ class ChatMessage {
     this.senderUserId,
     this.kind = 'text',
     this.createdAt,
+    this.editedAt,
     this.replyToId,
     this.replyPreview,
     this.deleted = false,
-    this.attachmentNames = const [],
+    this.starred = false,
+    this.pinned = false,
+    this.reactions = const [],
+    this.attachments = const [],
   });
 
   final int id;
@@ -438,14 +499,24 @@ class ChatMessage {
   final String body;
   final String kind;
   final DateTime? createdAt;
+  final DateTime? editedAt;
   final int? replyToId;
   final String? replyPreview;
   final bool deleted;
-  final List<String> attachmentNames;
+  final bool starred;
+  final bool pinned;
+  final List<ChatReaction> reactions;
+  final List<ChatAttachment> attachments;
+
+  List<String> get attachmentNames =>
+      attachments.map((a) => a.filename).toList(growable: false);
+
+  bool get edited => editedAt != null;
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) {
     final reply = json['reply_to'];
-    final atts = json['attachments'];
+    final rawAttachments = json['attachments'];
+    final rawReactions = json['reactions'];
     return ChatMessage(
       id: asInt(json['id']) ?? 0,
       conversationId: asInt(json['conversation_id']) ?? 0,
@@ -454,19 +525,459 @@ class ChatMessage {
       body: asText(json['body']),
       kind: asText(json['kind'], fallback: 'text'),
       createdAt: asDate(json['created_at']),
+      editedAt: asDate(json['edited_at']),
       replyToId: asInt(json['reply_to_id']),
-      replyPreview: reply is Map<String, dynamic>
-          ? asText(reply['body'])
-          : null,
-      deleted: json['deleted'] == true,
-      attachmentNames: atts is List
-          ? atts
-              .whereType<Map<String, dynamic>>()
-              .map((a) => asText(a['filename'], fallback: 'Attachment'))
+      replyPreview:
+          reply is Map ? asText(reply['body']) : null,
+      deleted: json['deleted'] == true || json['deleted_at'] != null,
+      starred: json['starred'] == true,
+      pinned: json['pinned'] == true,
+      reactions: rawReactions is List
+          ? rawReactions
+              .whereType<Map>()
+              .map((r) => ChatReaction.fromJson(r.cast<String, dynamic>()))
+              .toList()
+          : const [],
+      attachments: rawAttachments is List
+          ? rawAttachments
+              .whereType<Map>()
+              .map((a) => ChatAttachment.fromJson(a.cast<String, dynamic>()))
               .toList()
           : const [],
     );
   }
+}
+
+class ChatContact {
+  const ChatContact({
+    required this.userId,
+    required this.name,
+    this.email = '',
+    this.role = 'member',
+  });
+
+  final int userId;
+  final String name;
+  final String email;
+  final String role;
+
+  factory ChatContact.fromJson(Map<String, dynamic> json) => ChatContact(
+        userId: asInt(json['user_id']) ?? asInt(json['id']) ?? 0,
+        name: asText(json['name'], fallback: asText(json['email'], fallback: 'Member')),
+        email: asText(json['email']),
+        role: asText(json['role'], fallback: 'member'),
+      );
+}
+
+class CallParticipantInfo {
+  const CallParticipantInfo({
+    required this.userId,
+    required this.name,
+    required this.status,
+    this.online = false,
+  });
+
+  final int userId;
+  final String name;
+  final String status;
+  final bool online;
+
+  factory CallParticipantInfo.fromJson(Map<String, dynamic> json) =>
+      CallParticipantInfo(
+        userId: asInt(json['user_id']) ?? 0,
+        name: asText(json['name'], fallback: 'Member'),
+        status: asText(json['status'], fallback: 'invited'),
+        online: json['online'] == true,
+      );
+}
+
+class CallSession {
+  const CallSession({
+    required this.id,
+    required this.conversationId,
+    required this.kind,
+    required this.status,
+    required this.initiatorId,
+    required this.initiatorName,
+    this.conversationTitle = '',
+    this.createdAt,
+    this.acceptedAt,
+    this.endedAt,
+    this.myStatus,
+    this.participants = const [],
+  });
+
+  final int id;
+  final int conversationId;
+  final String kind;
+  final String status;
+  final int initiatorId;
+  final String initiatorName;
+  final String conversationTitle;
+  final DateTime? createdAt;
+  final DateTime? acceptedAt;
+  final DateTime? endedAt;
+  final String? myStatus;
+  final List<CallParticipantInfo> participants;
+
+  bool get isActive => status == 'ringing' || status == 'active';
+  bool get isIncoming =>
+      status == 'ringing' && (myStatus == 'invited' || myStatus == null);
+
+  factory CallSession.fromJson(Map<String, dynamic> json) {
+    final rawParts = json['participants'];
+    return CallSession(
+      id: asInt(json['id']) ?? 0,
+      conversationId: asInt(json['conversation_id']) ?? 0,
+      kind: asText(json['kind'], fallback: 'audio'),
+      status: asText(json['status'], fallback: 'ended'),
+      initiatorId: asInt(json['initiator_id']) ?? 0,
+      initiatorName: asText(json['initiator_name'], fallback: 'Member'),
+      conversationTitle: asText(json['conversation_title']),
+      createdAt: asDate(json['created_at']),
+      acceptedAt: asDate(json['accepted_at']),
+      endedAt: asDate(json['ended_at']),
+      myStatus: json['my_status'] is String ? json['my_status'] as String : null,
+      participants: rawParts is List
+          ? rawParts
+              .whereType<Map>()
+              .map((p) => CallParticipantInfo.fromJson(p.cast<String, dynamic>()))
+              .toList()
+          : const [],
+    );
+  }
+}
+
+class IceConfig {
+  const IceConfig({
+    this.iceServers = const [],
+    this.stunConfigured = false,
+    this.turnConfigured = false,
+    this.turnEphemeral = false,
+    this.sfuConfigured = false,
+    this.note = '',
+  });
+
+  final List<Map<String, dynamic>> iceServers;
+  final bool stunConfigured;
+  final bool turnConfigured;
+  final bool turnEphemeral;
+  final bool sfuConfigured;
+  final String note;
+
+  factory IceConfig.fromJson(Map<String, dynamic> json) {
+    final servers = json['ice_servers'];
+    final sfu = json['sfu'];
+    return IceConfig(
+      iceServers: servers is List
+          ? servers
+              .whereType<Map>()
+              .map((s) => s.cast<String, dynamic>())
+              .toList()
+          : const [],
+      stunConfigured: json['stun_configured'] == true,
+      turnConfigured: json['turn_configured'] == true,
+      turnEphemeral: json['turn_ephemeral'] == true,
+      sfuConfigured: sfu is Map && sfu['configured'] == true,
+      note: asText(json['note'], fallback: ''),
+    );
+  }
+}
+
+// ------------------------------------------------------ notifications & push
+
+class NotificationItem {
+  const NotificationItem({
+    required this.id,
+    required this.type,
+    required this.title,
+    this.body,
+    this.severity = 'info',
+    this.resourceType,
+    this.resourceId,
+    this.readAt,
+    this.createdAt,
+  });
+
+  final int id;
+  final String type;
+  final String severity;
+  final String title;
+  final String? body;
+  final String? resourceType;
+  final String? resourceId;
+  final DateTime? readAt;
+  final DateTime? createdAt;
+
+  bool get read => readAt != null;
+
+  factory NotificationItem.fromJson(Map<String, dynamic> json) =>
+      NotificationItem(
+        id: asInt(json['id']) ?? 0,
+        type: asText(json['type'], fallback: 'system'),
+        severity: asText(json['severity'], fallback: 'info'),
+        title: asText(json['title'], fallback: 'Notification'),
+        body: json['body'] is String ? json['body'] as String : null,
+        resourceType: json['resource_type'] is String
+            ? json['resource_type'] as String
+            : null,
+        resourceId: json['resource_id']?.toString(),
+        readAt: asDate(json['read_at']),
+        createdAt: asDate(json['created_at']),
+      );
+}
+
+class NotificationPrefs {
+  const NotificationPrefs({
+    this.alertSeverityMin = 'warning',
+    this.quietHours = const {},
+    this.emailEnabled = false,
+    this.pushEnabled = false,
+    this.smsEnabled = false,
+    this.categories = const {},
+    this.timezone = 'UTC',
+  });
+
+  final String alertSeverityMin;
+  final Map<String, dynamic> quietHours;
+  final bool emailEnabled;
+  final bool pushEnabled;
+  final bool smsEnabled;
+  final Map<String, bool> categories;
+  final String timezone;
+
+  bool get quietEnabled => quietHours['enabled'] == true;
+  bool get allowCritical => quietHours['allow_critical'] != false;
+
+  NotificationPrefs copyWith({
+    String? alertSeverityMin,
+    Map<String, dynamic>? quietHours,
+    bool? emailEnabled,
+    bool? pushEnabled,
+    bool? smsEnabled,
+    Map<String, bool>? categories,
+    String? timezone,
+  }) =>
+      NotificationPrefs(
+        alertSeverityMin: alertSeverityMin ?? this.alertSeverityMin,
+        quietHours: quietHours ?? this.quietHours,
+        emailEnabled: emailEnabled ?? this.emailEnabled,
+        pushEnabled: pushEnabled ?? this.pushEnabled,
+        smsEnabled: smsEnabled ?? this.smsEnabled,
+        categories: categories ?? this.categories,
+        timezone: timezone ?? this.timezone,
+      );
+
+  factory NotificationPrefs.fromJson(Map<String, dynamic> json) {
+    final rawCats = json['categories'];
+    final rawQuiet = json['quiet_hours'];
+    return NotificationPrefs(
+      alertSeverityMin: asText(json['alert_severity_min'], fallback: 'warning'),
+      quietHours: rawQuiet is Map
+          ? rawQuiet.map((k, v) => MapEntry(k.toString(), v))
+          : const {},
+      emailEnabled: json['email_enabled'] == true,
+      pushEnabled: json['push_enabled'] == true,
+      smsEnabled: json['sms_enabled'] == true,
+      categories: rawCats is Map
+          ? rawCats.map((k, v) => MapEntry(k.toString(), v == true))
+          : const {},
+      timezone: asText(json['timezone'], fallback: 'UTC'),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'alert_severity_min': alertSeverityMin,
+        'quiet_hours': quietHours,
+        'email_enabled': emailEnabled,
+        'push_enabled': pushEnabled,
+        'sms_enabled': smsEnabled,
+        'categories': categories,
+        'timezone': timezone,
+      };
+}
+
+class PushDeviceInfo {
+  const PushDeviceInfo({
+    required this.id,
+    required this.platform,
+    required this.enabled,
+    this.deviceName = '',
+    this.revoked = false,
+    this.failureCount = 0,
+    this.lastSeenAt,
+    this.lastSuccessAt,
+    this.createdAt,
+  });
+
+  final int id;
+  final String platform;
+  final String deviceName;
+  final bool enabled;
+  final bool revoked;
+  final int failureCount;
+  final DateTime? lastSeenAt;
+  final DateTime? lastSuccessAt;
+  final DateTime? createdAt;
+
+  factory PushDeviceInfo.fromJson(Map<String, dynamic> json) => PushDeviceInfo(
+        id: asInt(json['id']) ?? 0,
+        platform: asText(json['platform'], fallback: 'unknown'),
+        deviceName: asText(json['device_name'], fallback: 'Device'),
+        enabled: json['enabled'] == true,
+        revoked: json['revoked'] == true,
+        failureCount: asInt(json['failure_count']) ?? 0,
+        lastSeenAt: asDate(json['last_seen_at']),
+        lastSuccessAt: asDate(json['last_success_at']),
+        createdAt: asDate(json['created_at']),
+      );
+}
+
+class PushConfigInfo {
+  const PushConfigInfo({
+    this.webPushEnabled = false,
+    this.vapidPublicKey,
+    this.platforms = const {},
+    this.pushEnabled = false,
+    this.categories = const [],
+    this.workerRunning = false,
+  });
+
+  final bool webPushEnabled;
+  final String? vapidPublicKey;
+  final Map<String, bool> platforms;
+  final bool pushEnabled;
+  final List<String> categories;
+  final bool workerRunning;
+
+  bool configuredFor(String platform) => platforms[platform] == true;
+
+  factory PushConfigInfo.fromJson(Map<String, dynamic> json) {
+    final web = json['web_push'];
+    final rawPlatforms = json['platforms'];
+    final rawCats = json['categories'];
+    final platforms = <String, bool>{};
+    if (rawPlatforms is Map) {
+      rawPlatforms.forEach((key, value) {
+        platforms[key.toString()] =
+            value is Map && value['configured'] == true;
+      });
+    }
+    return PushConfigInfo(
+      webPushEnabled: web is Map && web['enabled'] == true,
+      vapidPublicKey:
+          web is Map && web['vapid_public_key'] is String
+              ? web['vapid_public_key'] as String
+              : null,
+      platforms: platforms,
+      pushEnabled: json['push_enabled'] == true,
+      categories: rawCats is List
+          ? rawCats.map((c) => c.toString()).toList()
+          : const [],
+      workerRunning: json['worker_running'] == true,
+    );
+  }
+}
+
+// --------------------------------------------------------------- field ops
+
+class TrustTask {
+  const TrustTask({
+    required this.id,
+    required this.farmId,
+    required this.title,
+    this.farmName = '',
+    this.zoneId,
+    this.zoneName,
+    this.description,
+    this.assigneeName,
+    this.dueAt,
+    this.priority = 'normal',
+    this.status = 'open',
+    this.createdAt,
+    this.completedAt,
+  });
+
+  final int id;
+  final int farmId;
+  final String title;
+  final String farmName;
+  final int? zoneId;
+  final String? zoneName;
+  final String? description;
+  final String? assigneeName;
+  final DateTime? dueAt;
+  final String priority;
+  final String status;
+  final DateTime? createdAt;
+  final DateTime? completedAt;
+
+  bool get done => status == 'done';
+  bool get overdue =>
+      dueAt != null && !done && dueAt!.isBefore(DateTime.now());
+
+  factory TrustTask.fromJson(Map<String, dynamic> json) => TrustTask(
+        id: asInt(json['id']) ?? 0,
+        farmId: asInt(json['farm_id']) ?? 0,
+        title: asText(json['title'], fallback: 'Task'),
+        farmName: asText(json['farm_name']),
+        zoneId: asInt(json['zone_id']),
+        zoneName: json['zone_name'] is String ? json['zone_name'] as String : null,
+        description:
+            json['description'] is String ? json['description'] as String : null,
+        assigneeName: json['assignee_name'] is String
+            ? json['assignee_name'] as String
+            : null,
+        dueAt: asDate(json['due_at']),
+        priority: asText(json['priority'], fallback: 'normal'),
+        status: asText(json['status'], fallback: 'open'),
+        createdAt: asDate(json['created_at']),
+        completedAt: asDate(json['completed_at']),
+      );
+}
+
+class WorkOrder {
+  const WorkOrder({
+    required this.id,
+    required this.farmId,
+    required this.type,
+    required this.status,
+    this.farmName = '',
+    this.assigneeName,
+    this.scheduledFor,
+    this.completedAt,
+    this.notes,
+    this.checklist = const [],
+    this.createdAt,
+  });
+
+  final int id;
+  final int farmId;
+  final String farmName;
+  final String type;
+  final String status;
+  final String? assigneeName;
+  final DateTime? scheduledFor;
+  final DateTime? completedAt;
+  final String? notes;
+  final List<dynamic> checklist;
+  final DateTime? createdAt;
+
+  factory WorkOrder.fromJson(Map<String, dynamic> json) => WorkOrder(
+        id: asInt(json['id']) ?? 0,
+        farmId: asInt(json['farm_id']) ?? 0,
+        farmName: asText(json['farm_name']),
+        type: asText(json['type'], fallback: 'inspect'),
+        status: asText(json['status'], fallback: 'open'),
+        assigneeName: json['assignee_name'] is String
+            ? json['assignee_name'] as String
+            : null,
+        scheduledFor: asDate(json['scheduled_for']),
+        completedAt: asDate(json['completed_at']),
+        notes: json['notes'] is String ? json['notes'] as String : null,
+        checklist: json['checklist'] is List ? json['checklist'] as List : const [],
+        createdAt: asDate(json['created_at']),
+      );
 }
 
 // ------------------------------------------------------------------- AGRO

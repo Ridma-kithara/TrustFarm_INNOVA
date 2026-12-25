@@ -294,17 +294,350 @@ class TrustFarmApi {
   }
 
   Future<ChatMessage> sendMessage(int conversationId, String body,
-      {String? clientMessageId}) async {
+      {String? clientMessageId, int? replyToId}) async {
     final response = await _send(
       'POST',
       '/conversations/$conversationId/messages',
       body: {
         'body': body,
         if (clientMessageId != null) 'client_msg_id': clientMessageId,
+        if (replyToId != null) 'reply_to_id': replyToId,
       },
     );
     return ChatMessage.fromJson(_asMap(response));
   }
+
+  Future<Fetched<List<ChatContact>>> chatContacts() async {
+    final fetched = await _getCached('/chat/contacts');
+    final list = fetched.data is List ? fetched.data as List : const [];
+    return Fetched(
+      data: list
+          .whereType<Map<String, dynamic>>()
+          .map(ChatContact.fromJson)
+          .toList(),
+      offline: fetched.offline,
+      cachedAt: fetched.cachedAt,
+    );
+  }
+
+  Future<ChatConversation> createConversation({
+    String type = 'direct',
+    String? name,
+    String? description,
+    int? farmId,
+    List<int> participantUserIds = const [],
+  }) async {
+    final response = await _send('POST', '/conversations', body: {
+      'type': type,
+      if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
+      if (description != null && description.trim().isNotEmpty)
+        'description': description.trim(),
+      if (farmId != null) 'farm_id': farmId,
+      'participant_user_ids': participantUserIds,
+    });
+    return ChatConversation.fromJson(_asMap(response));
+  }
+
+  Future<ChatConversation> updateConversation(int conversationId,
+      {String? name, String? description}) async {
+    final response = await _send('PATCH', '/conversations/$conversationId',
+        body: {
+          if (name != null) 'name': name.trim(),
+          if (description != null) 'description': description.trim(),
+        });
+    return ChatConversation.fromJson(_asMap(response));
+  }
+
+  Future<ChatConversation> addParticipant(
+      int conversationId, int userId) async {
+    final response = await _send(
+        'POST', '/conversations/$conversationId/participants',
+        body: {'user_id': userId});
+    return ChatConversation.fromJson(_asMap(response));
+  }
+
+  Future<void> removeParticipant(int conversationId, int userId) async {
+    await _send('DELETE',
+        '/conversations/$conversationId/participants/$userId');
+  }
+
+  Future<ChatConversation> updateConversationState(int conversationId,
+      {bool? muted, bool? pinned, bool? archived}) async {
+    final response = await _send(
+        'PUT', '/conversations/$conversationId/state',
+        body: {
+          if (muted != null) 'muted': muted,
+          if (pinned != null) 'pinned': pinned,
+          if (archived != null) 'archived': archived,
+        });
+    return ChatConversation.fromJson(_asMap(response));
+  }
+
+  Future<ChatMessage> editMessage(
+      int conversationId, int messageId, String body) async {
+    final response = await _send(
+        'PATCH', '/conversations/$conversationId/messages/$messageId',
+        body: {'body': body});
+    return ChatMessage.fromJson(_asMap(response));
+  }
+
+  Future<void> deleteMessage(int conversationId, int messageId) async {
+    await _send(
+        'DELETE', '/conversations/$conversationId/messages/$messageId');
+  }
+
+  Future<List<ChatReaction>> toggleReaction(
+      int conversationId, int messageId, String emoji) async {
+    final response = await _send(
+        'POST', '/conversations/$conversationId/messages/$messageId/reactions',
+        body: {'emoji': emoji});
+    final list = _asMap(response)['reactions'];
+    return list is List
+        ? list
+            .whereType<Map>()
+            .map((r) => ChatReaction.fromJson(r.cast<String, dynamic>()))
+            .toList()
+        : const [];
+  }
+
+  Future<bool> toggleStar(int conversationId, int messageId) async {
+    final response = await _send(
+        'POST', '/conversations/$conversationId/messages/$messageId/star');
+    return _asMap(response)['starred'] == true;
+  }
+
+  Future<bool> togglePin(int conversationId, int messageId) async {
+    final response = await _send(
+        'POST', '/conversations/$conversationId/messages/$messageId/pin');
+    return _asMap(response)['pinned'] == true;
+  }
+
+  Future<IceConfig> iceConfig() async =>
+      IceConfig.fromJson(_asMap(await _send('GET', '/chat/ice-config')));
+
+  Future<CallSession> startCall(int conversationId, {String kind = 'audio'}) async {
+    final response = await _send(
+        'POST', '/conversations/$conversationId/calls',
+        body: {'kind': kind});
+    return CallSession.fromJson(_asMap(response));
+  }
+
+  Future<List<CallSession>> conversationCalls(int conversationId) async {
+    final response =
+        await _send('GET', '/conversations/$conversationId/calls?limit=20');
+    final list = response is List ? response : const [];
+    return list
+        .whereType<Map>()
+        .map((c) => CallSession.fromJson(c.cast<String, dynamic>()))
+        .toList();
+  }
+
+  Future<CallSession> getCall(int callId) async =>
+      CallSession.fromJson(_asMap(await _send('GET', '/calls/$callId')));
+
+  Future<CallSession> acceptCall(int callId) async =>
+      CallSession.fromJson(
+          _asMap(await _send('POST', '/calls/$callId/accept', body: const {})));
+
+  Future<CallSession> declineCall(int callId) async =>
+      CallSession.fromJson(
+          _asMap(await _send('POST', '/calls/$callId/decline', body: const {})));
+
+  Future<CallSession> endCall(int callId) async =>
+      CallSession.fromJson(
+          _asMap(await _send('POST', '/calls/$callId/end', body: const {})));
+
+  // ------------------------------------------------------ notifications/push
+
+  Future<Fetched<({List<NotificationItem> items, int unread})>>
+      notifications({bool unreadOnly = false}) async {
+    final fetched = await _getCached(
+        '/notifications?limit=100${unreadOnly ? '&unread_only=true' : ''}');
+    final map = fetched.data is Map
+        ? (fetched.data as Map).cast<String, dynamic>()
+        : <String, dynamic>{};
+    final raw = map['items'];
+    return Fetched(
+      data: (
+        items: raw is List
+            ? raw
+                .whereType<Map>()
+                .map((n) => NotificationItem.fromJson(n.cast<String, dynamic>()))
+                .toList()
+            : <NotificationItem>[],
+        unread: asInt(map['unread']) ??
+            (raw is List ? raw.length : 0),
+      ),
+      offline: fetched.offline,
+      cachedAt: fetched.cachedAt,
+    );
+  }
+
+  Future<void> markNotificationRead(int notificationId) async {
+    await _send(
+        'POST', '/notifications/$notificationId/read', body: const {});
+  }
+
+  Future<void> markAllNotificationsRead() async {
+    await _send('POST', '/notifications/read-all', body: const {});
+  }
+
+  Future<NotificationPrefs> notificationPrefs() async =>
+      NotificationPrefs.fromJson(
+          _asMap(await _send('GET', '/notifications/preferences')));
+
+  Future<NotificationPrefs> updateNotificationPrefs(
+          NotificationPrefs prefs) async =>
+      NotificationPrefs.fromJson(_asMap(await _send(
+          'PUT', '/notifications/preferences',
+          body: prefs.toJson())));
+
+  Future<PushConfigInfo> pushConfig() async =>
+      PushConfigInfo.fromJson(_asMap(await _send('GET', '/push/config')));
+
+  Future<List<PushDeviceInfo>> pushDevices() async {
+    final map = _asMap(await _send('GET', '/push/devices'));
+    final items = map['items'];
+    return items is List
+        ? items
+            .whereType<Map>()
+            .map((d) => PushDeviceInfo.fromJson(d.cast<String, dynamic>()))
+            .toList()
+        : const [];
+  }
+
+  Future<PushDeviceInfo> registerPushDevice({
+    required String platform,
+    required String token,
+    String? p256dh,
+    String? authSecret,
+    String? deviceName,
+    String? locale,
+    String? timezone,
+  }) async {
+    final response = await _send('POST', '/push/devices', body: {
+      'platform': platform,
+      'token': token,
+      if (p256dh != null) 'p256dh': p256dh,
+      if (authSecret != null) 'auth': authSecret,
+      if (deviceName != null) 'device_name': deviceName,
+      if (locale != null) 'locale': locale,
+      if (timezone != null) 'timezone': timezone,
+    });
+    return PushDeviceInfo.fromJson(_asMap(response));
+  }
+
+  Future<void> revokePushDevice(int deviceId) async {
+    await _send('DELETE', '/push/devices/$deviceId');
+  }
+
+  // --------------------------------------------------------------- field ops
+
+  Future<Fetched<List<TrustTask>>> tasks({String? status}) async {
+    final fetched = await _getCached(
+        '/tasks${status != null && status.isNotEmpty ? '?status=$status' : ''}');
+    final list = fetched.data is List ? fetched.data as List : const [];
+    return Fetched(
+      data: list
+          .whereType<Map>()
+          .map((t) => TrustTask.fromJson(t.cast<String, dynamic>()))
+          .toList(),
+      offline: fetched.offline,
+      cachedAt: fetched.cachedAt,
+    );
+  }
+
+  Future<TrustTask> createTask({
+    required int farmId,
+    required String title,
+    int? zoneId,
+    String? description,
+    String priority = 'normal',
+    String? dueAt,
+  }) async {
+    final response = await _send('POST', '/tasks', body: {
+      'farm_id': farmId,
+      'title': title.trim(),
+      if (zoneId != null) 'zone_id': zoneId,
+      if (description != null && description.trim().isNotEmpty)
+        'description': description.trim(),
+      'priority': priority,
+      if (dueAt != null) 'due_at': dueAt,
+    });
+    return TrustTask.fromJson(_asMap(response));
+  }
+
+  Future<TrustTask> updateTask(int taskId,
+      {String? status, String? priority, String? title}) async {
+    final response = await _send('PATCH', '/tasks/$taskId', body: {
+      if (status != null) 'status': status,
+      if (priority != null) 'priority': priority,
+      if (title != null) 'title': title,
+    });
+    return TrustTask.fromJson(_asMap(response));
+  }
+
+  Future<Map<String, dynamic>> addTaskUpdate(int taskId, String body) async {
+    final response =
+        await _send('POST', '/tasks/$taskId/updates', body: {'body': body});
+    return _asMap(response);
+  }
+
+  Future<List<Map<String, dynamic>>> taskUpdates(int taskId) async {
+    final response = await _send('GET', '/tasks/$taskId/updates');
+    return response is List
+        ? response.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList()
+        : const [];
+  }
+
+  Future<Fetched<List<WorkOrder>>> workOrders() async {
+    final fetched = await _getCached('/work-orders');
+    final list = fetched.data is List ? fetched.data as List : const [];
+    return Fetched(
+      data: list
+          .whereType<Map>()
+          .map((w) => WorkOrder.fromJson(w.cast<String, dynamic>()))
+          .toList(),
+      offline: fetched.offline,
+      cachedAt: fetched.cachedAt,
+    );
+  }
+
+  Future<WorkOrder> createWorkOrder({
+    required int farmId,
+    String type = 'inspect',
+    String? notes,
+    String? scheduledFor,
+  }) async {
+    final response = await _send('POST', '/work-orders', body: {
+      'farm_id': farmId,
+      'type': type,
+      if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+      if (scheduledFor != null) 'scheduled_for': scheduledFor,
+    });
+    return WorkOrder.fromJson(_asMap(response));
+  }
+
+  Future<WorkOrder> updateWorkOrder(int workOrderId,
+      {String? status, String? notes}) async {
+    final response = await _send('PATCH', '/work-orders/$workOrderId', body: {
+      if (status != null) 'status': status,
+      if (notes != null) 'notes': notes,
+    });
+    return WorkOrder.fromJson(_asMap(response));
+  }
+
+  Future<Map<String, dynamic>> platformCustomers() async =>
+      _asMap(await _send('GET', '/platform/customers'));
+
+  Future<Map<String, dynamic>> platformStaff() async =>
+      _asMap(await _send('GET', '/platform/staff'));
+
+  Future<Map<String, dynamic>> platformFleetHealth() async =>
+      _asMap(await _send('GET', '/platform/fleet-health'));
+
+  Future<Map<String, dynamic>> platformPushStatus() async =>
+      _asMap(await _send('GET', '/platform/push/status'));
 
   Future<void> markConversationRead(int conversationId,
       {int? lastMessageId}) async {
@@ -485,14 +818,33 @@ class TrustFarmApi {
 
     try {
       final http.Response response;
-      if (method == 'POST') {
-        response = await _client
-            .post(uri, headers: headers, body: jsonEncode(body ?? const {}))
-            .timeout(const Duration(seconds: 10));
-      } else {
-        response = await _client
-            .get(uri, headers: headers)
-            .timeout(const Duration(seconds: 10));
+      switch (method) {
+        case 'POST':
+          response = await _client
+              .post(uri, headers: headers, body: jsonEncode(body ?? const {}))
+              .timeout(const Duration(seconds: 10));
+          break;
+        case 'PATCH':
+          response = await _client
+              .patch(uri, headers: headers, body: jsonEncode(body ?? const {}))
+              .timeout(const Duration(seconds: 10));
+          break;
+        case 'PUT':
+          response = await _client
+              .put(uri, headers: headers, body: jsonEncode(body ?? const {}))
+              .timeout(const Duration(seconds: 10));
+          break;
+        case 'DELETE':
+          response = await _client
+              .delete(uri,
+                  headers: headers,
+                  body: body == null ? null : jsonEncode(body))
+              .timeout(const Duration(seconds: 10));
+          break;
+        default:
+          response = await _client
+              .get(uri, headers: headers)
+              .timeout(const Duration(seconds: 10));
       }
 
       if (response.statusCode == 401) throw const UnauthorizedFailure();

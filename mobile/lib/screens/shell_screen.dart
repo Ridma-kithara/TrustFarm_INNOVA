@@ -10,6 +10,7 @@ import 'agro_screen.dart';
 import 'alerts_screen.dart';
 import 'analytics_screen.dart';
 import 'chat_screen.dart';
+import 'field_ops_screen.dart';
 import 'overview_screen.dart';
 import 'profile_screen.dart';
 import 'twin_screen.dart';
@@ -44,6 +45,7 @@ class _ShellScreenState extends State<ShellScreen> {
       const AgroScreen(),
       const AlertsScreen(),
       const ProfileScreen(),
+      const FieldOpsScreen(),
     ];
 
     final content = IndexedStack(

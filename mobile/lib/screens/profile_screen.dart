@@ -5,6 +5,7 @@ import '../core/app_scope.dart';
 import '../core/app_state.dart';
 import '../core/design.dart';
 import '../core/formatters.dart';
+import '../core/models.dart';
 import '../widgets/glass.dart';
 import '../widgets/layout.dart';
 import '../widgets/sheets.dart';
@@ -18,11 +19,20 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   Future<int>? _cacheFuture;
+  bool _pushLoaded = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _cacheFuture ??= AppScope.read(context).api.cachedResponseCount();
+    final controller = AppScope.read(context);
+    _cacheFuture ??= controller.api.cachedResponseCount();
+    if (_pushLoaded) return;
+    _pushLoaded = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      controller.loadNotificationPrefs();
+      controller.loadPushSettings();
+    });
   }
 
   @override
@@ -34,6 +44,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     final account = _AccountCard(controller: controller);
     final preferences = _PreferencesCard(controller: controller);
+    final push = _PushNotificationCard(controller: controller);
     final data = _DataCard(
       controller: controller,
       cacheFuture: _cacheFuture!,
@@ -80,6 +91,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       children: [
                         preferences,
                         const SizedBox(height: 14),
+                        push,
+                        const SizedBox(height: 14),
                         session,
                       ],
                     ),
@@ -90,6 +103,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               account,
               const SizedBox(height: 14),
               preferences,
+              const SizedBox(height: 14),
+              push,
               const SizedBox(height: 14),
               data,
               const SizedBox(height: 14),
@@ -944,4 +959,567 @@ Future<bool> _confirm(
     ),
   );
   return result ?? false;
+}
+
+
+class _PushNotificationCard extends StatefulWidget {
+  const _PushNotificationCard({required this.controller});
+
+  final AppController controller;
+
+  @override
+  State<_PushNotificationCard> createState() => _PushNotificationCardState();
+}
+
+class _PushNotificationCardState extends State<_PushNotificationCard> {
+  Future<void> _save(NotificationPrefs next) async {
+    final controller = widget.controller;
+    final ok = await controller.saveNotificationPrefs(next);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(ok
+          ? controller.t('Notification preferences saved',
+              'දැනුම්දීම් මනාප සුරකින ලදි')
+          : (controller.prefsError ??
+              controller.t('Preferences could not be saved',
+                  'මනාප සුරැකිය නොහැකි විය'))),
+    ));
+  }
+
+  Future<void> _editQuietHours(NotificationPrefs current) async {
+    final controller = widget.controller;
+    var enabled = current.quietEnabled;
+    var allowCritical = current.allowCritical;
+    final startCtrl = TextEditingController(
+        text: current.quietHours['start']?.toString() ?? '22:00');
+    final endCtrl = TextEditingController(
+        text: current.quietHours['end']?.toString() ?? '06:00');
+    final tzCtrl = TextEditingController(
+        text: current.quietHours['timezone']?.toString() ?? current.timezone);
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(controller.t('Quiet hours', 'නිශ්ශබ්ද පැය')),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(controller.t('Enable quiet hours', 'නිශ්ශබ්ද පැය සක්‍රිය කරන්න')),
+                  value: enabled,
+                  onChanged: (v) => setDialogState(() => enabled = v),
+                ),
+                if (enabled) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: startCtrl,
+                          decoration: const InputDecoration(
+                              labelText: 'Start (HH:MM)'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: endCtrl,
+                          decoration:
+                              const InputDecoration(labelText: 'End (HH:MM)'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: tzCtrl,
+                    decoration: InputDecoration(
+                        labelText: controller.t('Timezone (IANA)', 'වේලා කලාපය (IANA)')),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(controller.t(
+                        'Allow critical alerts during quiet hours',
+                        'නිශ්ශබ්ද පැය තුළ තීරණාත්මක අනතුරු ඇඟවීම් අනුමත කරන්න')),
+                    value: allowCritical,
+                    onChanged: (v) => setDialogState(() => allowCritical = v),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(controller.t('Cancel', 'අවලංගු')),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final hhmm = RegExp(r'^([01]\d|2[0-3]):[0-5]\d$');
+                if (enabled &&
+                    (!hhmm.hasMatch(startCtrl.text.trim()) ||
+                        !hhmm.hasMatch(endCtrl.text.trim()))) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    content: Text(controller.t(
+                        'Use 24-hour HH:MM for start and end.',
+                        'ආරම්භය සහ අවසානය සඳහා HH:MM භාවිත කරන්න.')),
+                  ));
+                  return;
+                }
+                final quiet = enabled
+                    ? <String, dynamic>{
+                        'enabled': true,
+                        'start': startCtrl.text.trim(),
+                        'end': endCtrl.text.trim(),
+                        'timezone': tzCtrl.text.trim().isEmpty
+                            ? 'UTC'
+                            : tzCtrl.text.trim(),
+                        'allow_critical': allowCritical,
+                      }
+                    : <String, dynamic>{'enabled': false};
+                await _save(current.copyWith(quietHours: quiet));
+                if (context.mounted) Navigator.pop(context, true);
+              },
+              child: Text(controller.t('Save quiet hours', 'සුරකින්න')),
+            ),
+          ],
+        ),
+      ),
+    );
+    startCtrl.dispose();
+    endCtrl.dispose();
+    tzCtrl.dispose();
+    if (saved == true && mounted) setState(() {});
+  }
+
+  Future<void> _registerToken() async {
+    final controller = widget.controller;
+    var platform = 'android';
+    final token = TextEditingController();
+    final name = TextEditingController(text: 'Mobile device');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(controller.t('Register provider token',
+              'සැපයුම්කරු ටෝකනය ලියාපදිංචි කරන්න')),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  controller.t(
+                    'Native FCM/APNs plugins are not bundled in this build. If your build provides a real provider token, register it here; tokens are stored hashed/server-side and never shown again.',
+                    'මෙම ගොඩනැගිල්ලේ native FCM/APNs ප්ලගින නොමැත. ඔබේ ගොඩනැගිල්ල සපයන සැබෑ ටෝකනය මෙහි ලියාපදිංචි කරන්න.',
+                  ),
+                  style: TfType.body(10.5, color: TfColors.textMuted)
+                      .copyWith(height: 1.45),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: platform,
+                  items: const [
+                    DropdownMenuItem(value: 'android', child: Text('Android (FCM)')),
+                    DropdownMenuItem(value: 'ios', child: Text('iOS (APNs)')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setDialogState(() => platform = v);
+                  },
+                  decoration: InputDecoration(
+                      labelText: controller.t('Platform', 'වේදිකාව')),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: token,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                      labelText: controller.t('Provider device token', 'සැපයුම්කරු උපාංග ටෝකනය')),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: name,
+                  decoration: InputDecoration(
+                      labelText: controller.t('Device label', 'උපාංග ලේබලය')),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(controller.t('Cancel', 'අවලංගු')),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final ok = await controller.registerPushDevice(
+                  platform: platform,
+                  token: token.text.trim(),
+                  deviceName: name.text.trim().isEmpty ? null : name.text.trim(),
+                  locale: controller.language,
+                );
+                if (context.mounted) Navigator.pop(context, ok);
+              },
+              child: Text(controller.t('Register', 'ලියාපදිංචි කරන්න')),
+            ),
+          ],
+        ),
+      ),
+    );
+    token.dispose();
+    name.dispose();
+    if (ok != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(ok
+            ? controller.t('Device registered', 'උපාංගය ලියාපදිංචි විය')
+            : (controller.pushError ??
+                controller.t('Registration failed', 'ලියාපදිංචිය අසාර්ථක විය'))),
+      ));
+      if (ok) setState(() {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.controller;
+    final prefs = controller.notificationPrefs;
+    final config = controller.pushConfig;
+    final devices = controller.pushDevices;
+    final saving = controller.prefsSaving;
+    final categories = prefs?.categories ?? const <String, bool>{};
+    return _SettingsCard(
+      kicker: 'NOTIFICATIONS & PUSH',
+      title: controller.t('Alerts, push & devices', 'ඇඟවීම්, පුෂ් සහ උපාංග'),
+      subtitle: controller.t(
+          'Server preferences and device registry · tenant scoped',
+          'සර්වර් මනාප සහ උපාංග ලේඛනය · ආයතනයට සීමා කළ'),
+      children: [
+        if (prefs == null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    controller.prefsError ??
+                        controller.t('Loading notification preferences…',
+                            'දැනුම්දීම් මනාප පූරණය වෙමින්…'),
+                    style: TfType.body(10.5, color: TfColors.textMuted),
+                  ),
+                ),
+                TextButton(
+                  onPressed: controller.loadNotificationPrefs,
+                  child: Text(controller.t('Retry', 'නැවත උත්සාහ')),
+                ),
+              ],
+            ),
+          )
+        else ...[
+          _ToggleRow(
+            icon: Icons.notifications_active_outlined,
+            title: controller.t('Push notifications', 'පුෂ් දැනුම්දීම්'),
+            body: controller.t(
+              'Deliver alerts, task, work-order and chat notifications to registered devices.',
+              'ලියාපදිංචි උපාංග වෙත ඇඟවීම් සහ පණිවිඩ යවන්න.',
+            ),
+            value: prefs.pushEnabled,
+            onChanged: saving
+                ? (_) {}
+                : (v) => _save(prefs.copyWith(pushEnabled: v)),
+          ),
+          _ToggleRow(
+            icon: Icons.email_outlined,
+            title: controller.t('Email notifications', 'විද්‍යුත් තැපැල් දැනුම්දීම්'),
+            body: controller.t(
+              'Preference is stored server-side. Email delivery remains disabled until SMTP is configured.',
+              'මනාපය සර්වරයේ සුරැකේ. SMTP සකසන තෙක් ඊමේල් යැවීම අක්‍රියව පවතී.',
+            ),
+            value: prefs.emailEnabled,
+            onChanged: saving ? (_) {} : (v) => _save(prefs.copyWith(emailEnabled: v)),
+          ),
+          _ToggleRow(
+            icon: Icons.sms_outlined,
+            title: controller.t('SMS notifications', 'කෙටි පණිවිඩ දැනුම්දීම්'),
+            body: controller.t(
+              'Preference is stored server-side. SMS delivery remains disabled until a gateway is configured.',
+              'මනාපය සර්වරයේ සුරැකේ. SMS ද්වාරයක් සකසන තෙක් SMS යැවීම අක්‍රියව පවතී.',
+            ),
+            value: prefs.smsEnabled,
+            onChanged: saving ? (_) {} : (v) => _save(prefs.copyWith(smsEnabled: v)),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 4),
+            child: Row(
+              children: [
+                const _SettingIcon(icon: Icons.priority_high_rounded),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        controller.t('Minimum alert severity', 'අවම ඇඟවීම් තීව්‍රතාව'),
+                        style: TfType.body(12.5,
+                            color: TfColors.text, weight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 5),
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          for (final level in const ['info', 'warning', 'critical'])
+                            _ChoicePill(
+                              label: level,
+                              selected: prefs.alertSeverityMin == level,
+                              onTap: saving
+                                  ? () {}
+                                  : () => _save(
+                                      prefs.copyWith(alertSeverityMin: level)),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(controller.t('Categories', 'වර්ග'),
+                    style: TfType.label(size: 7.5, color: TfColors.textMuted)),
+                const SizedBox(height: 5),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final cat in const [
+                      'alerts',
+                      'tasks',
+                      'work_orders',
+                      'chat',
+                      'system'
+                    ])
+                      FilterChip(
+                        label: Text(cat.replaceAll('_', ' ')),
+                        selected: categories[cat] != false,
+                        onSelected: saving
+                            ? null
+                            : (enabled) {
+                                final nextCats =
+                                    Map<String, bool>.from(categories);
+                                nextCats[cat] = enabled;
+                                _save(prefs.copyWith(categories: nextCats));
+                              },
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          _ValueRow(
+            icon: Icons.do_not_disturb_on_outlined,
+            title: controller.t('Quiet hours', 'නිශ්ශබ්ද පැය'),
+            body: prefs.quietEnabled
+                ? '${prefs.quietHours['start']}–${prefs.quietHours['end']} · ${prefs.quietHours['timezone'] ?? prefs.timezone}${prefs.allowCritical ? ' · critical allowed' : ''}'
+                : controller.t('Off', 'අක්‍රිය'),
+            trailing: TextButton(
+              onPressed: saving ? null : () => _editQuietHours(prefs),
+              child: Text(controller.t('Edit', 'සංස්කරණය')),
+            ),
+          ),
+          Text(
+            'Timezone: ${prefs.timezone}',
+            style: TfType.mono(9.5, color: TfColors.textMuted),
+          ),
+        ],
+        const SizedBox(height: 12),
+        Container(height: 1, color: TfColors.line),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: Text(controller.t('Push provider status', 'පුෂ් සැපයුම්කරු තත්ත්වය'),
+                  style: TfType.body(12, color: TfColors.text, weight: FontWeight.w700)),
+            ),
+            IconButton(
+              tooltip: controller.t('Refresh push status', 'පුෂ් තත්ත්වය නැවුම් කරන්න'),
+              visualDensity: VisualDensity.compact,
+              onPressed: () {
+                controller.loadPushSettings();
+                controller.loadNotificationPrefs();
+              },
+              icon: Icon(Icons.refresh_rounded,
+                  size: 16, color: TfColors.textMuted),
+            ),
+          ],
+        ),
+        if (controller.pushError != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(controller.pushError!,
+                style: TfType.body(10, color: TfColors.amber)),
+          ),
+        if (config == null)
+          Text(
+            controller.t('Loading provider configuration…', 'සැපයුම්කරු වින්‍යාසය පූරණය වෙමින්…'),
+            style: TfType.body(10.5, color: TfColors.textMuted),
+          )
+        else ...[
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              _StatusPill(
+                label: 'Web Push',
+                ok: config.webPushEnabled,
+              ),
+              _StatusPill(
+                label: 'FCM',
+                ok: config.configuredFor('android'),
+              ),
+              _StatusPill(
+                label: 'APNs',
+                ok: config.configuredFor('ios'),
+              ),
+              _StatusPill(
+                label: 'Worker',
+                ok: config.workerRunning,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            controller.t(
+              'Disabled providers record deliveries as not configured; no live push is sent until server-side VAPID, FCM service-account or APNs credentials are set. Native mobile push plugins are not bundled in this Flutter build.',
+              'සැකසුම් නොමැති සැපයුම්කරු දැනුම්දීම් not_configured ලෙස සටහන් කරයි; සර්වර් පැත්තේ අක්‍රීය සත්‍ය පුෂ් නොයවයි. මෙම Flutter ගොඩනැගිල්ලේ native mobile push ප්ලගින නොමැත.',
+            ),
+            style: TfType.body(10, color: TfColors.textMuted)
+                .copyWith(height: 1.45),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${controller.t('Registered devices', 'ලියාපදිංචි උපාංග')} (${devices.where((d) => !d.revoked).length})',
+                  style: TfType.label(size: 8, color: TfColors.textMuted),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _registerToken,
+                icon: const Icon(Icons.add_circle_outline, size: 15),
+                label: Text(controller.t('Register token', 'ටෝකනය එක් කරන්න')),
+              ),
+            ],
+          ),
+          if (devices.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Text(
+                controller.t(
+                    'No push devices registered for this account yet.',
+                    'මෙම ගිණුම සඳහා තවම පුෂ් උපාංග ලියාපදිංචි නැත.'),
+                style: TfType.body(10.5, color: TfColors.textMuted),
+              ),
+            )
+          else
+            for (final device in devices)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Icon(
+                      device.platform == 'ios'
+                          ? Icons.phone_iphone_rounded
+                          : device.platform == 'android'
+                              ? Icons.android_rounded
+                              : Icons.language_rounded,
+                      size: 16,
+                      color: device.revoked
+                          ? TfColors.textMuted
+                          : TfColors.mint,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${device.deviceName.isEmpty ? 'Device' : device.deviceName} · ${device.platform}',
+                            style: TfType.body(11.5, color: TfColors.text),
+                          ),
+                          Text(
+                            device.revoked
+                                ? controller.t('Revoked', 'අවලංගු කළ')
+                                : '${controller.t('Active', 'සක්‍රිය')} · ${controller.t('failures', 'අසාර්ථක')} ${device.failureCount} · ${timeAgo(device.lastSeenAt)}',
+                            style: TfType.mono(8.5, color: TfColors.textMuted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (!device.revoked)
+                      IconButton(
+                        tooltip: controller.t('Revoke device', 'උපාංගය ඉවත් කරන්න'),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () async {
+                          final ok = await controller.revokePushDevice(device.id);
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                            content: Text(ok
+                                ? controller.t('Device revoked', 'උපාංගය ඉවත් කරන ලදි')
+                                : (controller.pushError ?? 'Revoke failed')),
+                          ));
+                        },
+                        icon: Icon(Icons.delete_outline_rounded,
+                            size: 17, color: TfColors.red),
+                      ),
+                  ],
+                ),
+              ),
+        ],
+        const SizedBox(height: 8),
+        Text(
+          controller.t(
+            'Only real API state is shown. Nothing is faked when providers or plugins are missing.',
+            'සැබෑ API තත්ත්වය පමණක් පෙන්වයි. සැපයුම්කරු හෝ ප්ලගින නොමැති විට කිසිවක් ව්‍යාජ ලෙස නොපෙන්වයි.',
+          ),
+          style: TfType.body(9.5, color: TfColors.textMuted),
+        ),
+      ],
+    );
+  }
+}
+
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({required this.label, required this.ok});
+
+  final String label;
+  final bool ok;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = ok ? TfColors.mint : TfColors.amber;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(TfRadius.pill),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(ok ? Icons.check_circle_outline : Icons.error_outline_rounded,
+              size: 12, color: color),
+          const SizedBox(width: 4),
+          Text('$label: ${ok ? 'configured' : 'not configured'}',
+              style: TfType.body(9.5, color: color, weight: FontWeight.w600)),
+        ],
+      ),
+    );
+  }
 }

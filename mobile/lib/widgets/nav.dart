@@ -41,11 +41,15 @@ const tfDestinations = [
       label: 'Profile',
       icon: Icons.person_outline_rounded,
       activeIcon: Icons.person_rounded),
+  TfDestination(
+      label: 'Field',
+      icon: Icons.assignment_outlined,
+      activeIcon: Icons.assignment_rounded),
 ];
 
-/// Mobile bottom bar shows the six field-critical destinations; analytics is
+/// Mobile bottom bar shows the field-critical destinations; analytics is
 /// still reachable from the dashboard metric cards and the desktop side rail.
-const tfMobileDestinationIndexes = [0, 1, 3, 4, 5, 6];
+const tfMobileDestinationIndexes = [0, 1, 3, 4, 5, 6, 7];
 
 String destinationLabel(BuildContext context, TfDestination d, {String? key}) {
   final controller = AppScope.of(context);
@@ -64,6 +68,8 @@ String destinationLabel(BuildContext context, TfDestination d, {String? key}) {
       return controller.t('Alerts', 'අනතුරු ඇඟවීම්');
     case 'Profile':
       return controller.t('Profile', 'ගිණුම');
+    case 'Field':
+      return controller.t('Field', 'ක්ෂේත්‍රය');
   }
   return d.label;
 }
