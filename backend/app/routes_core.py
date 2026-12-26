@@ -17,6 +17,7 @@ from sqlalchemy import desc, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from . import push
 from .auth import (
     Actor, CUSTOMER_ROLES, PLATFORM_ROLES, audit, can_access_farm, ensure_farm_access,
     hash_password, hash_token, legacy_role_for_membership, require_perm, resolve_actor,
@@ -397,6 +398,8 @@ def create_invitation(body: InvitationIn, request: Request, actor: Actor = Depen
     _require(actor, "members.manage")
     if actor.org.type != "customer":
         raise HTTPException(403, "Customer organisation required")
+    if actor.org.status == "closing":
+        raise HTTPException(409, "Organisation is closing; new invitations are disabled")
     if body.role not in CUSTOMER_ROLES:
         raise HTTPException(400, "Invalid customer role")
     if body.role in ("owner", "admin") and actor.role not in ("owner", "admin"):
@@ -501,6 +504,8 @@ def update_member(membership_id: int, body: MemberPatch, request: Request, actor
         m.status = body.status
         if body.status != "active":
             revoke_all_sessions(db, m.user_id)
+            push.revoke_push_access(db, org_id=actor.org_id, user_id=m.user_id,
+                                    reason=f"membership_{body.status}")
         audit(db, org_id=actor.org_id, actor_user_id=actor.user.id, action="member.status_changed",
               resource_type="membership", resource_id=str(m.id), metadata={"status": body.status}, request=request)
     if body.farm_ids is not None:
@@ -538,6 +543,7 @@ def revoke_member(membership_id: int, request: Request, actor: Actor = Depends(r
         _ensure_owner_remains(db, actor.org_id, m.id)
     m.status = "revoked"
     revoke_all_sessions(db, m.user_id)
+    push.revoke_push_access(db, org_id=actor.org_id, user_id=m.user_id, reason="membership_revoked")
     audit(db, org_id=actor.org_id, actor_user_id=actor.user.id, action="member.revoked",
           resource_type="membership", resource_id=str(m.id), request=request)
     db.commit()
@@ -753,6 +759,8 @@ def platform_customer_status(org_id: int, body: CustomerStatusIn, request: Reque
             g.status = "revoked"
             g.revoked_at = now
             g.revoked_by = actor.user.id
+        # Suspension/closure also stops push delivery to member devices immediately.
+        push.revoke_push_access(db, org_id=org.id, reason=f"organization_{body.status}")
         settings_json = dict(org.settings or {})
         settings_json["status_reason"] = body.reason
         settings_json["status_changed_at"] = datetime.now(timezone.utc).isoformat()
@@ -762,6 +770,9 @@ def platform_customer_status(org_id: int, body: CustomerStatusIn, request: Reque
     if body.status == "active":
         settings_clean = dict(org.settings or {})
         settings_clean.pop("status_reason", None)
+        for key in ("closure_requested_at", "closure_effective_at", "closure_reason",
+                    "closure_requested_by"):
+            settings_clean.pop(key, None)
         org.settings = settings_clean
     audit(db, org_id=org.id, actor_user_id=actor.user.id, action="customer.status_changed",
           resource_type="organization", resource_id=str(org.id),
@@ -1284,6 +1295,19 @@ def request_closure(body: ClosureIn, request: Request, actor: Actor = Depends(re
     settings_json["closure_requested_by"] = actor.user.id
     actor.org.settings = settings_json
     actor.org.status = "closing"
+    # Non-owner access is blocked while closing; stop their push delivery immediately.
+    now_utc = datetime.now(timezone.utc)
+    for m in db.scalars(select(Membership).where(
+            Membership.org_id == actor.org_id,
+            Membership.status == "active",
+            Membership.role != "owner")).all():
+        push.revoke_push_access(db, org_id=actor.org_id, user_id=m.user_id,
+                                reason="organization_closing", now=now_utc)
+    for g in db.scalars(select(ServiceGrant).where(
+            ServiceGrant.org_id == actor.org_id, ServiceGrant.status == "active")).all():
+        g.status = "revoked"
+        g.revoked_at = now_utc
+        g.revoked_by = actor.user.id
     audit(db, org_id=actor.org_id, actor_user_id=actor.user.id, action="org.closure_requested",
           resource_type="organization", resource_id=str(actor.org_id),
           metadata={"effective_at": settings_json["closure_effective_at"], "reason": body.reason}, request=request)
@@ -1330,6 +1354,14 @@ def complete_closure(org_id: int, request: Request, actor: Actor = Depends(resol
         d.status = "retired"
         for c in db.scalars(select(DeviceCredential).where(DeviceCredential.device_id == d.id, DeviceCredential.status == "active")).all():
             c.status = "revoked"
+    # Revoke outstanding platform support grants and all remaining push devices/deliveries.
+    now_utc = datetime.now(timezone.utc)
+    for g in db.scalars(select(ServiceGrant).where(
+            ServiceGrant.org_id == org.id, ServiceGrant.status == "active")).all():
+        g.status = "revoked"
+        g.revoked_at = now_utc
+        g.revoked_by = actor.user.id
+    push.revoke_push_access(db, org_id=org.id, reason="organization_closed", now=now_utc)
     audit(db, org_id=org.id, actor_user_id=actor.user.id, action="org.closed",
           resource_type="organization", resource_id=str(org.id), metadata={"retention": "operational and audit history retained"}, request=request)
     db.commit()

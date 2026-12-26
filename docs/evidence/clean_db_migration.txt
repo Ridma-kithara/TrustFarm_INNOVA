@@ -1,25 +1,14 @@
 TrustFarm INNOVA — clean-database migration verification (fresh disposable PostgreSQL 16)
 ======================================================================================
-Date (UTC): 2026-12-25
-Images: postgres:16 (disposable container), trustfarm_innova2026-backend:latest (final local build)
-Isolation: disposable postgres container attached only to the Compose network with a random
-password; removed on exit. No live database or live volume was touched. No secret values
-are recorded in this evidence.
-
-Procedure:
-1. Start empty postgres:16 with POSTGRES_DB=trustfarm.
-2. Run the final migrate image against the empty DB (owner URL) with APP_DB_PASSWORD and
-   runtime DATABASE_URL overridden to the disposable instance.
-3. Run migrate a second time to verify idempotency.
-4. Inspect schema_migrations, tables, RLS enabled/forced, policies, seeded orgs and tf_app role.
-5. Probe empty-context tf_app queries for tenant tables (RLS must return 0 rows).
-6. Start a disposable backend container with the final backend image against the migrated DB
-   (MQTT/broker disabled for this DB-only probe), call /health and /ready, admin login, /me
-   membership check, fresh customer /zones and /field/tasks, and push worker state.
-Note: migration-name lists from the runner are rendered space-separated by the check script.
+Date (UTC): 2026-12-26T03:15:25Z
+Images: derived postgres:16 image (trustfarm_innova2026-db:latest) for migrations; disposable
+postgres:16 (pinned upstream base) on the Compose network; final trustfarm_innova2026-backend:latest.
+Isolation: disposable containers only, removed on exit. No live database or live volume touched.
+No passwords or secrets are recorded in this evidence.
+Note: migration-name lists are rendered space-separated by the check script.
 
 Captured output:
-== starting disposable postgres:16 (tf-clean-mig-022155-21357) on trustfarm_innova2026_default ==
+== starting disposable postgres:16 (tf-clean-mig-031525-39525) on trustfarm_innova2026_default ==
 == migration run 1 (fresh DB, final migrate image) ==
 INFO:trustfarm.migrations:Applying migration 001_platform.sql
 INFO:trustfarm.migrations:Applying migration 002_rls_returning_policies.sql
@@ -55,7 +44,7 @@ tf_app_empty_notifications|0
 tf_app_empty_upload_quarantine|0
 tf_app_empty_notification_deliveries|0
 COMMIT
-== starting disposable backend container (tf-clean-backend-022155-21357) ==
+== starting disposable backend container (tf-clean-backend-031525-39525) ==
 clean_backend_health 200 True trustfarm-api
 clean_backend_ready 200 True
 clean_admin_login 200 admin
@@ -65,3 +54,4 @@ fresh_field_tasks 200 []
 fresh_push_worker_running 200 false
 CLEAN_DB_BACKEND_OK
 == clean-db verification complete (disposable containers removed on exit) ==
+CLEAN_DB_RC=0

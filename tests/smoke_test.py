@@ -69,6 +69,14 @@ def call(method: str, url: str, body=None, token: str | None = None, timeout: fl
         return exc.code, parsed
 
 
+def get_text(url: str, timeout: float = 20) -> tuple[int, str]:
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as res:
+            return res.status, res.read().decode()
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read().decode()
+
+
 def wait_http(url: str, timeout: float = 30) -> int:
     deadline = time.time() + timeout
     last = None
@@ -190,8 +198,23 @@ def main() -> int:
     print("TrustFarm end-to-end smoke test")
     cleanup_stale_probe_zones()
     check(wait_http(f"{API}/health") == 200, "backend /health responds")
+    check(wait_http(f"{API}/ready") == 200, "backend /ready responds")
     check(wait_http(f"{AI}/health") == 200, "AI service /health responds")
     check(wait_http(WEB) == 200, "web entrypoint responds")
+
+    code, ready = call("GET", f"{API}/ready")
+    check(code == 200 and ready.get("ok") is True
+          and isinstance(ready.get("checks"), dict)
+          and all(isinstance(v, dict) and v.get("ok") is not False for v in ready["checks"].values()),
+          "backend readiness checks all pass")
+    code, metrics_text = get_text(f"{API}/metrics")
+    check(code == 200 and isinstance(metrics_text, str)
+          and all(name in metrics_text for name in (
+              "trustfarm_db_pool_size", "trustfarm_push_worker_healthy",
+              "trustfarm_mqtt_connected", "trustfarm_ws_connections",
+              "trustfarm_quarantine_ok", "trustfarm_clamav_signatures_ok"))
+          and ADMIN_PASSWORD not in metrics_text,
+          "backend metrics expose pool/push/mqtt/ws/quarantine state without secrets")
 
     code, body = call("GET", f"{AI}/health")
     check(code == 200 and body.get("models_loaded") is True, "AI models are loaded")

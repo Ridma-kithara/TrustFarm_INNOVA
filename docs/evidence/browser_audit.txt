@@ -1,12 +1,12 @@
 TrustFarm INNOVA — browser/UI/accessibility route audit (fresh)
-Date (UTC): 2026-12-25T02:19:04Z
+Date (UTC): 2026-12-26T03:29:13Z
 Tooling: Playwright (Chromium, WebKit, Firefox) desktop 1440x900 + mobile 390x844 = 6 runs.
 Scope: public landing/login, authenticated seeded admin across 20 /app routes, theme/light persistence,
 Sinhala language switch, Settings notifications/push UI against live API, disposable QA chat tenant with group
 participants dialog, reaction, reply, voice call overlay + hangup. Automated headless browsers only; excludes
 physical iPhone/iPad/Android devices and assistive-technology manual testing.
 ================================================================================================
-chromium desktop (1440x900) duration=36474ms routes=22
+chromium desktop (1440x900) duration=36125ms routes=22
   totals: {"consoleErrors":0,"pageErrors":0,"requestFailed":0,"serverErrors":0}
   overflow>0: none | unnamed>0: none
   theme/light: {"theme":"light","mode":"light","stored":"light"} | sinhala: {"lang":"si","dataLang":"si","stored":"si","overflow":0,"nav":"සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්ටරි | AGRO | කණ්ඩායම් කතාබහ | වාර්තා සහ අපනයන | පුද්ගලයන් සහ ප්‍රවේශය | විගණන වාර්තාව"}
@@ -14,31 +14,31 @@ chromium desktop (1440x900) duration=36474ms routes=22
   settings push UI: providers="Registered push providers: web: not configured · android: not configured · ios: not configured. Worker: running." switches=9 registerDisabled=true warning=true quietInputs=true quietReverted=true
   push preference interaction: {"putStatus":200,"restorePutStatus":200,"before":false,"after":true,"restored":false,"toggledPersisted":true,"restoredToOriginal":true}
   chat QA flow: {"ok":true,"conversationRendered":true,"historyRendered":true,"callButtonsEnabled":true,"participantsDialog":{"groupNameVisible":true,"memberVisible":true,"addControlVisible":true},"reactionVisible":true,"reply":{"sent":true,"quoteVisible":true},"callOverlayShown":true,"callOverlayMediaNote":"No TURN relay is configured. Calls work on the same network or with STUN traversal; some networks will fail. WebRTC transport security applies. No end-to-end encryption is claimed.","callEnded":true}
-chromium mobile (390x844) duration=26487ms routes=22
+chromium mobile (390x844) duration=26251ms routes=22
   totals: {"consoleErrors":0,"pageErrors":0,"requestFailed":0,"serverErrors":0}
   overflow>0: none | unnamed>0: none
   theme/light: {"theme":"light","mode":"light","stored":"light"} | sinhala: {"lang":"si","dataLang":"si","stored":"si","overflow":0,"nav":"සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්ටරි | AGRO | කණ්ඩායම් කතාබහ | වාර්තා සහ අපනයන | පුද්ගලයන් සහ ප්‍රවේශය | විගණන වාර්තාව"}
   restored: {"lang":"en","stored":"en"} | light overflow chat=0 assistant=0
   settings push UI: providers="Registered push providers: web: not configured · android: not configured · ios: not configured. Worker: running." switches=9 registerDisabled=true warning=true quietInputs=true quietReverted=true
-webkit desktop (1440x900) duration=28803ms routes=22
+webkit desktop (1440x900) duration=28742ms routes=22
   totals: {"consoleErrors":0,"pageErrors":0,"requestFailed":0,"serverErrors":0}
   overflow>0: none | unnamed>0: none
   theme/light: {"theme":"light","mode":"light","stored":"light"} | sinhala: {"lang":"si","dataLang":"si","stored":"si","overflow":0,"nav":"සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්ටරි | AGRO | කණ්ඩායම් කතාබහ | වාර්තා සහ අපනයන | පුද්ගලයන් සහ ප්‍රවේශය | විගණන වාර්තාව"}
   restored: {"lang":"en","stored":"en"} | light overflow chat=0 assistant=0
   settings push UI: providers="Registered push providers: web: not configured · android: not configured · ios: not configured. Worker: running." switches=9 registerDisabled=true warning=false quietInputs=true quietReverted=true
-webkit mobile (390x844) duration=28668ms routes=22
+webkit mobile (390x844) duration=28576ms routes=22
   totals: {"consoleErrors":0,"pageErrors":0,"requestFailed":0,"serverErrors":0}
   overflow>0: none | unnamed>0: none
   theme/light: {"theme":"light","mode":"light","stored":"light"} | sinhala: {"lang":"si","dataLang":"si","stored":"si","overflow":0,"nav":"සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්ටරි | AGRO | කණ්ඩායම් කතාබහ | වාර්තා සහ අපනයන | පුද්ගලයන් සහ ප්‍රවේශය | විගණන වාර්තාව"}
   restored: {"lang":"en","stored":"en"} | light overflow chat=0 assistant=0
   settings push UI: providers="Registered push providers: web: not configured · android: not configured · ios: not configured. Worker: running." switches=9 registerDisabled=true warning=false quietInputs=true quietReverted=true
-firefox desktop (1440x900) duration=31209ms routes=22
+firefox desktop (1440x900) duration=30875ms routes=22
   totals: {"consoleErrors":0,"pageErrors":0,"requestFailed":0,"serverErrors":0}
   overflow>0: none | unnamed>0: none
   theme/light: {"theme":"light","mode":"light","stored":"light"} | sinhala: {"lang":"si","dataLang":"si","stored":"si","overflow":0,"nav":"සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්ටරි | AGRO | කණ්ඩායම් කතාබහ | වාර්තා සහ අපනයන | පුද්ගලයන් සහ ප්‍රවේශය | විගණන වාර්තාව"}
   restored: {"lang":"en","stored":"en"} | light overflow chat=0 assistant=0
   settings push UI: providers="Registered push providers: web: not configured · android: not configured · ios: not configured. Worker: running." switches=9 registerDisabled=true warning=true quietInputs=true quietReverted=true
-firefox mobile (390x844) duration=30177ms routes=22
+firefox mobile (390x844) duration=30163ms routes=22
   totals: {"consoleErrors":0,"pageErrors":0,"requestFailed":0,"serverErrors":0}
   overflow>0: none | unnamed>0: none
   theme/light: {"theme":"light","mode":"light","stored":"light"} | sinhala: {"lang":"si","dataLang":"si","stored":"si","overflow":0,"nav":"සමස්ත දසුන | ගොවිබිම් සහ කලාප | ක්ෂේත්‍ර නිරීක්ෂණය | අනතුරු ඇඟවීම් | කාර්යයන් | උපාංග | බෝග සහ ඉන්වෙන්ටරි | AGRO | කණ්ඩායම් කතාබහ | වාර්තා සහ අපනයන | පුද්ගලයන් සහ ප්‍රවේශය | විගණන වාර්තාව"}

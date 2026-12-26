@@ -9,11 +9,15 @@
 #   TRUSTFARM_BACKUP_RETENTION_DAYS   Prune older trustfarm-* dirs under backups/.
 #   TRUSTFARM_BACKUP_OFFSITE_CMD      Opt-in shell hook; receives backup dir as $1.
 #
-# When a passphrase is supplied the payload files are encrypted at rest with
-# OpenSSL AES-256-CBC + PBKDF2-HMAC-SHA256 (200k iterations, random salt) and the
-# plaintext is removed from the backup directory. Without a passphrase the
-# backup remains plaintext and the manifest records encrypted=false so restore
-# can make an explicit decision.
+# When a passphrase is supplied the payload files and manifest are encrypted
+# with the authenticated v2 format (TFBK2: AES-256-CBC with PBKDF2-HMAC-SHA256
+# key derivation + independent HMAC-SHA256 encrypt-then-MAC tag, 600k iterations,
+# random salt per file; see ops/backup_crypto.py). Plaintext never remains in
+# the backup directory. Legacy v1 backups remain restorable with an explicit
+# warning and can be upgraded non-destructively with ops/migrate_backup.sh.
+# Without a passphrase the backup remains plaintext (legacy v1) and the manifest
+# records encrypted=false so restore can make an explicit decision; set
+# TRUSTFARM_BACKUP_REQUIRE_ENCRYPTION=1 to refuse unencrypted production backups.
 #
 # Never prints credentials. No network upload happens unless OFFSITE_CMD is set.
 # Restore with ops/restore.sh or rehearse with ops/restore_drill.sh.
@@ -57,8 +61,15 @@ fi
 
 # Resolve optional encryption credentials without ever printing their contents.
 ENCRYPT=0
-ENC_ITER=200000
+ENC_ITER="${TRUSTFARM_BACKUP_PBKDF2_ITERATIONS:-600000}"
+case "$ENC_ITER" in
+  ''|*[!0-9]*) echo "backup: TRUSTFARM_BACKUP_PBKDF2_ITERATIONS must be an integer" >&2; exit 2 ;;
+esac
+[ "$ENC_ITER" -ge 100000 ] && [ "$ENC_ITER" -le 2000000 ] || {
+  echo "backup: TRUSTFARM_BACKUP_PBKDF2_ITERATIONS must be between 100000 and 2000000" >&2; exit 2;
+}
 PASS_SOURCE=""
+command -v python3 >/dev/null 2>&1 || { echo "backup: python3 is required" >&2; exit 1; }
 if [ -n "${TRUSTFARM_BACKUP_PASSPHRASE_FILE:-}" ]; then
   command -v openssl >/dev/null 2>&1 || { echo "backup: openssl is required for encryption" >&2; exit 1; }
   [ -r "$TRUSTFARM_BACKUP_PASSPHRASE_FILE" ] || { echo "backup: passphrase file is not readable" >&2; exit 1; }
@@ -66,7 +77,7 @@ if [ -n "${TRUSTFARM_BACKUP_PASSPHRASE_FILE:-}" ]; then
   PASS_LEN="$(python3 - "$TRUSTFARM_BACKUP_PASSPHRASE_FILE" <<'PY'
 import sys
 with open(sys.argv[1], "rb") as fh:
-    print(len(fh.read().strip()))
+    print(len(fh.read().split(b"\n", 1)[0]))
 PY
 )"
   [ "${PASS_LEN:-0}" -ge 16 ] || { echo "backup: passphrase must be at least 16 characters" >&2; exit 1; }
@@ -82,6 +93,10 @@ elif [ -n "${TRUSTFARM_BACKUP_PASSPHRASE:-}" ]; then
   ENCRYPT=1
 fi
 if [ "$ENCRYPT" = "0" ]; then
+  if [ "${TRUSTFARM_BACKUP_REQUIRE_ENCRYPTION:-0}" = "1" ]; then
+    echo "backup: refusing unencrypted backup because TRUSTFARM_BACKUP_REQUIRE_ENCRYPTION=1" >&2
+    exit 1
+  fi
   echo "backup: WARNING encryption not enabled (no passphrase configured); backup will contain plaintext data" >&2
 fi
 
@@ -119,36 +134,34 @@ ENC_ALGORITHM="null"
 if [ "$ENCRYPT" = "1" ]; then
   DB_FILE="db.dump.enc"
   MEDIA_FILE="media.tar.gz.enc"
-  echo "backup: encrypting payload (AES-256-CBC / PBKDF2-HMAC-SHA256, $ENC_ITER iterations)"
-  openssl enc -aes-256-cbc -salt -pbkdf2 -iter "$ENC_ITER" -md sha256 \
-    -in "$STAGING/db.dump" -out "$OUT/$DB_FILE" -pass "file:$PASS_SOURCE"
-  openssl enc -aes-256-cbc -salt -pbkdf2 -iter "$ENC_ITER" -md sha256 \
-    -in "$STAGING/media.tar.gz" -out "$OUT/$MEDIA_FILE" -pass "file:$PASS_SOURCE"
-  ENC_ALGORITHM='{"algorithm":"AES-256-CBC","kdf":"PBKDF2-HMAC-SHA256","iterations":200000,"openssl_salt":true}'
+  echo "backup: encrypting payload and manifest (TFBK2 authenticated AES-256-CBC + HMAC-SHA256, $ENC_ITER iterations)"
+  python3 "$ROOT/ops/backup_crypto.py" seal "$STAGING/db.dump" "$OUT/$DB_FILE" \
+    --passphrase-file "$PASS_SOURCE" --iterations "$ENC_ITER" >/dev/null
+  python3 "$ROOT/ops/backup_crypto.py" seal "$STAGING/media.tar.gz" "$OUT/$MEDIA_FILE" \
+    --passphrase-file "$PASS_SOURCE" --iterations "$ENC_ITER" >/dev/null
+  ENC_ALGORITHM="{\"envelope\":\"TFBK2\",\"algorithm\":\"AES-256-CBC\",\"kdf\":\"PBKDF2-HMAC-SHA256\",\"iterations\":$ENC_ITER,\"mac\":\"HMAC-SHA256\",\"encrypt_then_mac\":true,\"manifest_encrypted\":true,\"openssl_salt\":true}"
 else
   DB_FILE="db.dump"
   MEDIA_FILE="media.tar.gz"
   mv "$STAGING/db.dump" "$OUT/$DB_FILE"
   mv "$STAGING/media.tar.gz" "$OUT/$MEDIA_FILE"
+  ENC_ALGORITHM='null'
 fi
-rm -rf "$STAGING"
-STAGING=""
 
 DB_SHA="$(hash_file "$OUT/$DB_FILE")"
 MEDIA_SHA="$(hash_file "$OUT/$MEDIA_FILE")"
 DB_BYTES="$(wc -c < "$OUT/$DB_FILE" | tr -d ' ')"
 MEDIA_BYTES="$(wc -c < "$OUT/$MEDIA_FILE" | tr -d ' ')"
 
-(
-  cd "$OUT"
-  printf '%s  %s\n' "$DB_SHA" "$DB_FILE"
-  printf '%s  %s\n' "$MEDIA_SHA" "$MEDIA_FILE"
-) > "$OUT/SHA256SUMS"
-
 OFFSITE_STATE="not_configured"
 if [ -n "${TRUSTFARM_BACKUP_OFFSITE_CMD:-}" ]; then OFFSITE_STATE="hook_configured"; fi
 
-python3 - "$OUT/manifest.json" "$STAMP" "$COMMIT" "$DB_FILE" "$DB_SHA" "$DB_BYTES" \
+if [ "$ENCRYPT" = "1" ]; then
+  MANIFEST_PLAIN="$STAGING/manifest.json"
+else
+  MANIFEST_PLAIN="$OUT/manifest.json"
+fi
+python3 - "$MANIFEST_PLAIN" "$STAMP" "$COMMIT" "$DB_FILE" "$DB_SHA" "$DB_BYTES" \
   "$PLAIN_DB_SHA" "$PLAIN_DB_BYTES" "$MEDIA_FILE" "$MEDIA_SHA" "$MEDIA_BYTES" \
   "$PLAIN_MEDIA_SHA" "$PLAIN_MEDIA_BYTES" "$MIGRATIONS" "$ENCRYPT" "$ENC_ALGORITHM" "$OFFSITE_STATE" <<'PY'
 import json, sys
@@ -161,6 +174,7 @@ with open(path, "w") as fh:
         "created_at_utc": stamp,
         "git_commit": commit,
         "format": "pg_dump custom + gzip media tar",
+        "format_version": 2 if encrypted == "1" else 1,
         "encrypted": encrypted == "1",
         "encryption": json.loads(encryption),
         "database": {
@@ -183,6 +197,30 @@ with open(path, "w") as fh:
     }, fh, indent=2)
     fh.write("\n")
 PY
+
+if [ "$ENCRYPT" = "1" ]; then
+  python3 "$ROOT/ops/backup_crypto.py" seal "$STAGING/manifest.json" "$OUT/manifest.json.enc" \
+    --passphrase-file "$PASS_SOURCE" --iterations "$ENC_ITER" >/dev/null
+fi
+rm -rf "$STAGING"
+STAGING=""
+chmod 600 "$OUT"/* 2>/dev/null || true
+
+if [ "$ENCRYPT" = "1" ]; then
+  MANIFEST_SHA="$(hash_file "$OUT/manifest.json.enc")"
+  (
+    cd "$OUT"
+    printf '%s  %s\n' "$DB_SHA" "$DB_FILE"
+    printf '%s  %s\n' "$MEDIA_SHA" "$MEDIA_FILE"
+    printf '%s  %s\n' "$MANIFEST_SHA" "manifest.json.enc"
+  ) > "$OUT/SHA256SUMS"
+else
+  (
+    cd "$OUT"
+    printf '%s  %s\n' "$DB_SHA" "$DB_FILE"
+    printf '%s  %s\n' "$MEDIA_SHA" "$MEDIA_FILE"
+  ) > "$OUT/SHA256SUMS"
+fi
 
 # 4. Optional opt-in offsite hook (never runs or uploads unless explicitly configured).
 if [ -n "${TRUSTFARM_BACKUP_OFFSITE_CMD:-}" ]; then
@@ -208,9 +246,10 @@ fi
 echo "backup: done"
 echo "  $DB_FILE       $DB_BYTES bytes sha256=$DB_SHA"
 echo "  $MEDIA_FILE  $MEDIA_BYTES bytes sha256=$MEDIA_SHA"
-echo "  manifest      $OUT/manifest.json"
 if [ "$ENCRYPT" = "1" ]; then
-  echo "  encryption    AES-256-CBC (PBKDF2-HMAC-SHA256, 200000 iterations)"
+  echo "  manifest      $OUT/manifest.json.enc (encrypted + authenticated)"
+  echo "  encryption    TFBK2 AES-256-CBC + HMAC-SHA256 (encrypt-then-MAC, $ENC_ITER iterations)"
 else
-  echo "  encryption    disabled (plaintext backup; configure a passphrase)"
+  echo "  manifest      $OUT/manifest.json"
+  echo "  encryption    disabled (plaintext legacy format; configure a passphrase)"
 fi

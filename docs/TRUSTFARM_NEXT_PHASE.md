@@ -5435,4 +5435,318 @@ All files are committed under `docs/evidence/`; results below were freshly re-ru
 - **Secrets/data hygiene:** `.env` untracked/ignored, no credentials or private keys committed; backup/drill passphrases ephemeral and unrecorded; no backup uploads performed; existing pgdata/mqttdata/media/quarantine/clamavdata volumes preserved; synthetic QA fixtures cleaned up.
 - **Companion documentation:** root `README.md`, `docs/OPERATIONS_RUNBOOK.md` and `mobile/README.md` updated to match this Part VII state and evidence counts.
 
-*End of Part VII — End of document.*
+*End of Part VII.*
+
+# Part VIII — Independent final security and reliability audit (26 December 2026)
+
+# 71. Part VIII scope, baseline and method
+
+- **Baseline:** commit `5849d9d5d3499e306dff8d6000f81b3e92f6526a` on `main` (Parts I–VII
+  preserved as the historical audit/planning and earlier-delivery record). This part is the
+  authoritative current-state security/reliability record and supersedes stale counts and
+  statements in Parts VI–VII where they differ (for example: backup v2 authenticated
+  envelope, Bandit 20 Low, unit 41/platform 39/smoke 31 tests, CI security gate now
+  implemented, and the residual base-image CVE inventory).
+- **Method:** independent verification of the working tree and locally built final Docker
+  images against the live local Compose stack (without resetting the database or deleting
+  any of the five data volumes), disposable PostgreSQL containers for clean-database and
+  restore drills, and static/dependency/secret/SAST/container scans. No force-push, history
+  rewrite, data deletion or secret exposure was performed.
+- **Tooling:** Docker/Compose, OpenSSL, Python 3, Trivy 0.77.0, Gitleaks 8.30.1, Bandit
+  1.8.6, Semgrep 1.136.0, pip-audit 2.9.0, npm audit in a digest-pinned Node 24 container,
+  Flutter 3.47.5, Playwright Chromium/WebKit/Firefox. Scan tools were installed outside the
+  repository under `/tmp` and are not committed.
+- **Trivy vulnerability DB snapshot:** local image/filesystem/config scans used the cached
+  Trivy DB `UpdatedAt 2026-12-24T19:11:03Z` (`NextUpdate 2026-12-25T19:11:03Z`); refreshing
+  it failed with a network egress timeout (`mirror.gcr.io` OCI context deadline exceeded),
+  so scans were executed with `--skip-db-update` on 2026-12-26. CI runs the same gate without
+  `--skip-db-update` on push/PR and daily at 02:17 UTC so a fresh DB is fetched. Residual
+  counts below are exact for that snapshot and must be re-verified against a newer DB before
+  any release decision.
+
+# 72. Backup cryptography, integrity and safe migration
+
+- **Authenticated envelope v2 (TFBK2):** `ops/backup_crypto.py` implements an
+  encrypt-then-MAC envelope: magic `TFBK2\0`, 4-byte header length, canonical JSON header
+  (`format=tfbk2`, version 2, AES-256-CBC, PBKDF2-HMAC-SHA256, random 8-byte salt, 600,000
+  iterations default, bounded 100,000–2,000,000), OpenSSL salted AES-256-CBC ciphertext and
+  a 32-byte HMAC-SHA256 tag over magic + header length + header + ciphertext. The MAC key is
+  derived independently via PBKDF2-HMAC-SHA256 with the domain-separated salt
+  `TFBK2-MAC-v1:` + salt. The tag is verified in constant time **before** any decryption or
+  plaintext output, so wrong passphrases and tampered/truncated data fail closed without
+  producing partial plaintext.
+- **Encrypted manifest and private storage:** `ops/backup.sh` writes `db.dump.enc`,
+  `media.tar.gz.enc` and `manifest.json.enc` (with `manifest.json.enc` listed in
+  `SHA256SUMS`); the backup directory contains no plaintext payload or manifest. The
+  manifest records format version 2, algorithm/KDF/MAC/iterations, cipher and plaintext
+  hashes/sizes, migrations and offsite state without customer data. Payload and manifest
+  files are created atomically (`0600`, private staging removed). Passphrase files must be
+  regular files with no group/world bits (`0600`); passphrases are never printed or committed.
+  `TRUSTFARM_BACKUP_REQUIRE_ENCRYPTION=1` refuses unencrypted production backups;
+  `TRUSTFARM_BACKUP_PBKDF2_ITERATIONS` is bounded and validated.
+- **Legacy v1 compatibility and non-destructive migration:** existing v1 backups
+  (`db.dump.enc`/`media.tar.gz.enc` with plaintext `manifest.json` and unkeyed SHA-256
+  checksums) and plaintext backups remain restoreable with an explicit warning because
+  unkeyed checksums provide no authenticated integrity. `TRUSTFARM_STRICT_BACKUP_FORMAT=1`
+  makes `ops/restore.sh` refuse legacy backups before any target change.
+  `ops/migrate_backup.sh <legacy-dir> <new-output-dir>` creates an authenticated v2 copy in
+  a **new** directory and preserves the original legacy backup byte-for-byte. Existing
+  backups are never destroyed or modified in place.
+- **Restore atomicity:** `ops/restore.sh` verifies outer `SHA256SUMS`, authenticates and
+  validates the encrypted manifest and both envelopes before target changes, copies to a
+  temporary 0600 directory and decrypts only after MAC verification, restores the database
+  with `--single-transaction --exit-on-error`, stages media extraction separately, and
+  refuses the live Compose database unless `ALLOW_LIVE_RESTORE=1`. Interrupted restores
+  roll the database back and leave the media target untouched with no staging files left.
+- **Fresh drill evidence (`docs/evidence/restore-drill.json`, executed 2026-12-26T03:20:40Z,
+  status `passed`):** backup v2 TFBK2 encrypted manifest verified, no plaintext payload or
+  manifest in the backup directory, outer SHA-256 verified before decrypt, envelope MAC
+  verified before decrypt, wrong passphrase rejected before any target change, and all 7
+  adversarial cases rejected (tampered DB ciphertext, media tag, and encrypted manifest each
+  with recomputed outer checksums; truncated DB envelope; missing media envelope; modified
+  envelope header; failed attempts left DB and media untouched). Legacy checks passed:
+  v1 encrypted/plaintext restore with warning, strict-mode refusal before target changes,
+  non-destructive migration producing authenticated v2 backups (encrypted and plaintext
+  legacy) with the original preserved byte-for-byte, and migrated backups restoring.
+  Interrupted-restore test rolled back to the previous database state and left media and
+  temporary directories clean. Restored rows matched live source: organisations 2, users 1,
+  farms 1, zones 2, readings 13,900, conversations 0, messages 0, attachments 0,
+  audit_logs 1,009; media 53 files / 258,048 bytes with member hashes verified; 55
+  RLS-enabled tables, 70 policies, migrations `001`–`007`. Offsite upload disabled; no backup
+  data left the host. The drill never touched the live volume.
+- **Backup/health monitoring:** `ops/backup_healthcheck.py` verifies backup freshness
+  (`--max-age-hours` default 24), private permissions, `SHA256SUMS` structure and outer
+  hashes, manifest schema/encryption metadata, and (with a 0600 passphrase file)
+  authenticated v2 manifest/envelope integrity; `--require-encryption`,
+  `--require-auth-key`, `--deep`, `--fail-on-warning` and `--json` support cron/alerting.
+  Legacy backups are always reported unauthenticated. `ops/healthcheck.sh` combines
+  `/ready`, backup health and disk free-space/writability checks with exit codes 0/1/2 for
+  monitoring (no secrets printed). No off-host destination, KMS/passphrase custody policy,
+  schedule or alerting integration is configured; these remain owner/ops decisions
+  (`TF-DEC-21`, `TF-DEC-37`, `TF-DEC-40`).
+
+# 73. Runtime reliability, observability and multi-tenant lifecycle
+
+- **ClamAV freshness/capacity fail-closed:** signature status checks freshness
+  (default 72 h, `CLAMAV_SIGNATURE_MAX_AGE_HOURS`) and reports
+  `signatures_missing`/`signatures_stale`; `/ready` includes ClamAV reachability and
+  signature status. Quarantine writes are bounded by free-space threshold
+  (`QUARANTINE_MIN_FREE_MB`), maximum bytes (`QUARANTINE_MAX_BYTES`), directory mode 0700 and
+  file mode 0600; capacity/filesystem failures raise `QuarantineError` and uploads fail
+  closed with HTTP 503 plus an audit entry rather than silently accepting or dropping
+  malware. `quarantine_status` and disk/process/cgroup metrics are exposed on `/ready` and
+  `/metrics`.
+- **Push worker and revocation:** worker runtime status tracks last run/success/error,
+  duration, counts, consecutive errors and staleness against `PUSH_WORKER_MAX_STALENESS_SECONDS`;
+  `/ready` reports `push_worker` with running/stale/error state. Queued deliveries are
+  cancelled with explicit reasons when a membership is suspended/revoked, an organisation is
+  suspended/closing/closed, or push access is revoked. `push.revoke_push_access()` wipes
+  token material, encryption keys and disables devices immediately; offboarding and closure
+  revoke outstanding sessions, service grants and push devices.
+- **WebSocket, MQTT, DB pool:** WebSocket connections enforce a per-user cap
+  (`WS_MAX_CONNECTIONS_PER_USER`), idle timeout (`WS_IDLE_TIMEOUT_SECONDS`) and periodic
+  session/membership/org revalidation (`WS_AUTH_RECHECK_SECONDS`) that closes revoked/logged
+  out, suspended, removed or closing-org sockets (except the owner during cooling-off).
+  MQTT client tracks connection state, reconnect attempts, pending queue depth, publish
+  outcomes and last error for `/ready`/`/metrics`; telemetry queue/reconnect recovery is
+  covered by unit/IoT tests. SQLAlchemy pool size/overflow/timeout/recycle are configurable
+  (`DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT_SECONDS`, `DB_POOL_RECYCLE_SECONDS`);
+  `pool_stats()` exposes non-negative checked-out/in/overflow/size/capacity gauges.
+- **Operational visibility:** backend startup imports were fixed (`threading`, `uuid`);
+  `/health` (liveness), `/ready` (DB, MQTT broker/client, ClamAV reachability/freshness,
+  quarantine/media disk capacity, push worker staleness) and `/metrics` (HTTP request/error/
+  latency, DB pool, push worker, MQTT, WebSocket connections, quarantine/ClamAV state and
+  process RSS/file descriptors where available) are implemented with no secrets or tenant
+  identifiers. `ops/healthcheck.sh` and `ops/backup_healthcheck.py` provide cron/monitoring
+  checks. **Gap:** no external Prometheus/Grafana/alerting/SIEM integration or paging
+  pipeline is deployed.
+- **Multi-tenant lifecycle fixes:** invitation acceptance/create is disabled while an
+  organisation is `closing`; suspension and closure request revoke sessions, service grants
+  and push devices (and cancel queued push deliveries); complete closure revokes remaining
+  grants and all push devices; member suspension/revocation/removal revokes sessions and
+  wipes push devices. Audit history and operational data are retained; lifecycle actions
+  are audited. Cross-tenant isolation remains enforced by RLS/FORCE RLS and tests.
+- **Lifecycle gaps/owner decisions (not invented):** retention/erasure/anonymisation and
+  legal-hold/export policies for customer data, chat/media, backups, quarantine and audit
+  history are **not** decided here. Tenant-granular export/restore/reconciliation (M42), a
+  customer data-deletion workflow, backup retention schedules and post-closure data
+  disposition require owner/legal decisions (`TF-DEC-08`, `TF-DEC-21`, `TF-DEC-23`,
+  `TF-DEC-24`, `TF-DEC-37` and the wider `TF-DEC-01`–`TF-DEC-41` register). Logical
+  full-database backup/restore remains the only restore mechanism (no tenant-granular
+  restore).
+
+# 74. Authorized CI/continuous security enforcement and fresh scan evidence
+
+- **CI workflow:** `.github/workflows/security.yml` (push to `main`, pull requests, daily
+  02:17 UTC schedule, `workflow_dispatch`; `contents: read`, concurrency cancellation) has
+  four jobs: `policy-tests` (backup crypto/healthcheck/healthcheck CLI/security-gate tests,
+  shell syntax, `py_compile`), `secret-scan` (checksum-verified Gitleaks 8.30.1 directory +
+  full-history scans), `security-scans` (checksum-verified Trivy 0.77.0 + pinned Bandit,
+  pip-audit, Semgrep; generates an ephemeral CI-only `.env` without logging values; runs
+  `ops/security_gate.sh`; uploads redacted reports), and `integration-tests` (builds images,
+  trains synthetic AI models in-container, starts Compose, polls `/ready`, runs unit/
+  platform/communication/IoT/smoke (twice) tests, `ops/clean_db_check.sh` and
+  `ops/restore_drill.sh`, then tears down).
+  **Limitation:** the workflow cannot be executed on GitHub from this local environment; its
+  YAML and shell blocks were syntax-validated, and its gate script was executed locally
+  against final images. GitHub-side validation is required on push.
+- **Gate and exception register:** `ops/security_gate.py` evaluates fresh Trivy image/fs/
+  config, Bandit, Semgrep, pip-audit and npm-audit reports against
+  `ops/security_exceptions.json` (91 narrow records: 86 exact vulnerability ID + package +
+  severity + image-scope entries covering 298 image occurrences, 1 exact secret image/rule/
+  path entry, 3 exact misconfiguration target/rule entries covering 6 filesystem+config
+  appearances, 1 exact SAST tool/rule/path entry; all carry rationale and expire
+  **2027-03-31**). It fails closed on any new Critical/High vulnerability, any secret
+  finding, HIGH misconfiguration, blocking SAST finding, HIGH Bandit finding, dependency
+  advisory, malformed/missing report or expired exception. It never prints secret values.
+  No path-wide/keyword-wide/severity-wide suppressions exist; Gitleaks retains only two
+  line-targeted regexes for confirmed historical documentation false positives. Unit tests
+  `tests/security_gate_test.py` 8/8 pass.
+- **Fresh local gate run (`ops/security_gate.sh`, 2026-12-26, cached Trivy DB snapshot):**
+  **PASS**, 0 violations, 306 applied exceptions, 2 non-blocking warnings (Semgrep 3
+  TypeScript partial-parse errors reviewed separately; 458 Trivy MEDIUM findings
+  non-blocking).
+- **Container image scan (final locally built pinned/flattened images):**
+
+| Image | Total | Critical | High | Medium | Low | Unknown | Secrets | Fixable C/H |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| backend | 214 | 0 | 53 | 74 | 68 | 19 | 0 | 0 |
+| migrate | 214 | 0 | 53 | 74 | 68 | 19 | 0 | 0 |
+| ai_service | 214 | 0 | 53 | 74 | 68 | 19 | 0 | 0 |
+| tools (also simulator/simulator_b) | 214 | 0 | 53 | 74 | 68 | 19 | 0 | 0 |
+| db | 422 | 1 | 85 | 162 | 151 | 23 | 1 | 0 |
+| web | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| mqtt | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| clamav | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+  Final image IDs: backend `ab7b060411ae...`, migrate `a0790ad09a0d...`, ai_service
+  `d787ec5356a8...`, web `ab7bd9d71e58...`, db `bd8dc0cd33fd...`, mqtt
+  `12403a4c8633...`, clamav `1a32f7aae02b...`, tools/simulator/simulator_b
+  `68085c4c84eb...` (full digests in `docs/evidence/security_scan.txt`). Images are flattened
+  single-layer `FROM scratch` final filesystems with pinned base digests, pip removed from
+  runtime, a `setpriv` wrapper replacing gosu in the DB image, and non-root service users
+  (backend/migrate/tools 10001, ai_service 10002, web nginx uid 101). The one DB secret is
+  the upstream Debian snakeoil demo key `/etc/ssl/private/ssl-cert-snakeoil.key` shipped by
+  the pinned `postgres:16` base image, not a TrustFarm credential and not used by any TLS
+  endpoint.
+- **Exact residual Critical/High CVEs (all unfixed Debian 13 trixie OS packages in the
+  pinned base images; no `FixedVersion` reported; 0 fixable; 27 unique CVE IDs across 86
+  vulnerability/package pairs):**
+  - **Shared application images (backend, migrate, ai_service, tools/simulator) — 53
+    High occurrences per image, 16 unique CVE IDs:** `CVE-2025-69720` (libncursesw6,
+    libtinfo6, ncurses-base, ncurses-bin); `CVE-2026-119373`, `CVE-2026-119374`,
+    `CVE-2026-119379`, `CVE-2026-119586`, `CVE-2026-154739`, `CVE-2026-154740`
+    (libsqlite3-0); `CVE-2026-146838` (libc-bin, libc6); `CVE-2026-16742` (libsystemd0,
+    libudev1); `CVE-2026-54369` (libacl1); `CVE-2026-76642`, `CVE-2026-78408`,
+    `CVE-2026-78409`, `CVE-2026-78410` (bsdutils, libblkid1, liblastlog2-2, libmount1,
+    libsmartcols1, libuuid1, login, mount, util-linux); `CVE-2026-91094` (dpkg);
+    `CVE-2026-9538` (perl-base).
+  - **DB image — 86 occurrences (85 High, 1 Critical), 27 unique CVE IDs (the 16 above plus
+    11 DB-only):** **Critical:** `CVE-2026-6653` (libxml2). **DB-only High:**
+    `CVE-2026-137717`, `CVE-2026-144713`, `CVE-2026-144715` (krb5 packages:
+    libgssapi-krb5-2, libk5crypto3, libkrb5-3, libkrb5support0); `CVE-2026-24882` (dirmngr,
+    gnupg, gnupg-l10n, gpg, gpg-agent, gpgconf, gpgsm); `CVE-2026-74860`, `CVE-2026-86138`,
+    `CVE-2026-86140`, `CVE-2026-86142`, `CVE-2026-86143`, `CVE-2026-86144` (libxml2).
+    Additional HIGH occurrences in DB packages for the shared IDs are recorded exact in
+    `ops/security_exceptions.json`. Remediation: refresh the pinned base digests when
+    upstream Debian/PostgreSQL/Python images publish fixes, re-run Trivy, and remove/renew
+    exceptions; changing PostgreSQL major versions was not performed.
+- **Other fresh scan results:** Trivy filesystem/config — 0 lockfile/dependency
+  vulnerabilities (backend/ai_service/mobile/web), 0 secrets (custom high-signal scan 0 hits
+  over 318 text files; Gitleaks directory + full 31-commit history 0 leaks with `--redact`),
+  3 HIGH `DS-0002` root-user notes on the derived upstream-entrypoint Dockerfiles
+  (`ops/images/postgres`, `ops/images/mosquitto`, `ops/images/clamav`; 6 appearances across
+  fs+config, exact exceptions with upstream privilege-drop rationale) and 7 LOW `DS-0026`
+  HEALTHCHECK notes (Compose supplies service healthchecks). Bandit 1.8.6: 20 Low
+  (B105/B110), 0 Medium, 0 High, 10,106 LOC, 0 `#nosec`. Semgrep 1.136.0
+  (`p/security-audit`): 1 WARNING at `backend/app/push.py` P-256 key size (RFC 8291 Web
+  Push-required; exact SAST exception) plus 3 TypeScript partial-parse errors, 0
+  high/critical findings. pip-audit: backend 51 packages / AI 29 packages, 0 vulnerabilities;
+  npm audit `--omit=dev`: 0 vulnerabilities. Live HTTP security headers, non-root runtime
+  users, host-port loopback bindings and `/ready`/`/metrics` no-secret behavior were
+  re-verified and recorded in `docs/evidence/security_scan.txt`.
+
+# 75. Fresh executed verification evidence (2026-12-26)
+
+| Check | Fresh result | Evidence |
+|---|---|---|
+| Backup crypto unit tests | 6/6 passed | `tests/backup_crypto_test.py` |
+| Backup healthcheck tests | 7/7 passed | `tests/backup_healthcheck_test.py` |
+| Healthcheck CLI tests | 6/6 passed | `tests/healthcheck_cli_test.py` |
+| Security gate tests | 8/8 passed | `tests/security_gate_test.py` |
+| Backend unit tests | **41/41 OK** | `docs/evidence/unit_test.txt` |
+| Platform integration | **39/39** | `docs/evidence/platform_test.txt` |
+| Communication (chat/media/ClamAV/push/WS/RLS) | **7/7** | `docs/evidence/communication_test.txt` |
+| IoT/MQTT | **18/18** | `docs/evidence/iot_test.txt` |
+| Smoke (two consecutive runs) | **31/31 on both runs** | `docs/evidence/smoke_test.txt` |
+| Clean-DB migrations (disposable postgres:16, 2026-12-26T03:15:25Z) | migrations `001`–`007`, rerun `Applied: []`, 55 tables / 55 RLS / 54 forced / 70 policies, empty-context probes 0, backend `/health` + `/ready` 200, admin login and fresh probes OK | `docs/evidence/clean_db_migration.txt` |
+| Authenticated restore drill (2026-12-26T03:20:40Z) | **passed** (v2 HMAC + encrypted manifest, wrong passphrase + 7 adversarial cases rejected, strict legacy refusal, non-destructive migration, interrupted-restore rollback, rows/RLS/media match) | `docs/evidence/restore-drill.json` |
+| Browser audit (Chromium/WebKit/Firefox × desktop/mobile) | **6/6 runs**, 132 routes, 0 console/page/request/server errors, 0 overflow, 0 unnamed controls; chat/settings QA passed | `docs/evidence/browser_audit.txt` / `browser_audit_results.json` |
+| Flutter mobile analyze/test | no issues; **27/27 tests passed** | `docs/evidence/mobile_flutter.txt` |
+| Security gate (`ops/security_gate.sh`) | **PASS**, 0 violations, 306 applied narrow exceptions, 2 non-blocking warnings | `docs/evidence/security_scan.txt` / local reports |
+
+Firmware compile evidence (`docs/evidence/firmware_compile.txt`) and load test evidence
+(`docs/evidence/load_test.txt`) remain the prior 2026-12-25 runs (no firmware/load-affecting
+changes in this audit); no physical device, emulator, HIL, real TURN/SFU or live provider
+test was performed.
+
+# 76. Remaining CVEs, blockers and production-readiness status
+
+**Status: NOT production-ready.** Engineering foundations, authenticated backups, and
+continuous security enforcement are implemented and locally verified, but launch remains
+blocked by unresolved Critical/High base-image OS CVEs and open owner/external dependencies.
+
+- **Blocking residual vulnerabilities:** 1 Critical (`CVE-2026-6653`, libxml2 in the DB
+  image) and 85 High occurrences in the DB image, plus 53 High occurrences in each of
+  backend/migrate/ai_service/tools (27 unique CVE IDs across 86 exact vulnerability/package
+  pairs; 0 fixable; Trivy DB snapshot 2026-12-24). Narrow exceptions expire **2027-03-31**
+  and must be re-reviewed after refreshing base-image digests; any new Critical/High,
+  secret, or blocking SAST finding fails the gate.
+- **Other accepted residual scan items:** 1 upstream snakeoil demo private key in the
+  pinned `postgres:16` base image, 3 upstream-root-entrypoint Dockerfile `DS-0002`
+  exceptions, 1 RFC-8291-required P-256 Semgrep warning, 20 Low Bandit findings and 7 LOW
+  HEALTHCHECK notes (documented/narrow, not broad suppressions).
+- **Operational/DR blockers:** no offsite encrypted backup destination, KMS/key custody
+  policy, backup schedule/alerting integration, approved RPO/RTO, WAL archiving or
+  PITR; backup/restore remains logical; no external monitoring/SIEM/paging deployed.
+- **Product/external blockers:** live Gemini generation unverified (no owner-supplied
+  server-side key); live Web Push/FCM/APNs delivery unverified (no provider credentials;
+  native mobile push plugins absent); no deployed TURN/SFU or public DNS/TLS, no global
+  call reliability or E2EE; email/SMS/billing/SSO/SCIM/custom roles/API tokens/webhooks/
+  offline write sync/signed OTA/tenant-granular restore/tariff-M&V/BYOK/PHI (M40–M46 and
+  remaining M01–M39 items) not implemented/blocked; mobile lacks native media/push/WebRTC
+  plugins and several web-only screens; firmware compiled only (not flashed/HIL-tested);
+  no physical-device/assistive-technology verification.
+- **Assurance blockers:** `.github/workflows/security.yml` is implemented and
+  syntax-validated but has not yet run on GitHub Actions; no independent penetration test,
+  authenticated DAST, third-party audit or production monitoring/alerting validation.
+- **Owner decisions:** all `TF-DEC-01`–`TF-DEC-41` remain open, including lifecycle
+  retention/erasure/anonymisation, closure data disposition, offsite backup/key custody,
+  RPO/RTO and risk acceptance (`TF-DEC-08`, `TF-DEC-21`, `TF-DEC-23`, `TF-DEC-24`,
+  `TF-DEC-37`, `TF-DEC-39`, `TF-DEC-40`, `TF-DEC-41` and the rest of the register). No
+  retention/legal/business policy was invented by engineering.
+
+# 77. Part VIII delivery record and evidence index
+
+- **Delivery:** audit changes committed on `main` on top of baseline
+  `5849d9d5d3499e306dff8d6000f81b3e92f6526a` without force-push or history rewrite. No
+  existing Docker volume was deleted or reset; live data was preserved (verified counts
+  after the drill/tests). `.env` remains untracked/ignored; no secrets or passphrases were
+  committed or printed.
+- **Fresh evidence files:** `docs/evidence/unit_test.txt`,
+  `platform_test.txt`, `communication_test.txt`, `iot_test.txt`, `smoke_test.txt`,
+  `clean_db_migration.txt`, `restore-drill.json`, `browser_audit.txt`,
+  `browser_audit_results.json`, `mobile_flutter.txt`, `security_scan.txt`;
+  previous `load_test.txt` and `firmware_compile.txt` remain valid for unchanged
+  firmware/load scope.
+- **New operational/CI files:** `ops/backup_crypto.py`, `ops/migrate_backup.sh`,
+  `ops/backup_healthcheck.py`, `ops/healthcheck.sh`, `ops/security_gate.py`,
+  `ops/security_gate.sh`, `ops/security_exceptions.json`,
+  `.github/workflows/security.yml`, plus tests
+  `tests/backup_crypto_test.py`, `tests/backup_healthcheck_test.py`,
+  `tests/healthcheck_cli_test.py`, `tests/security_gate_test.py`.
+- **Companion documentation:** root `README.md` and `docs/OPERATIONS_RUNBOOK.md` updated to
+  match this Part VIII state, evidence counts, backup v2/migration, monitoring and
+  residual risk.
+
+*End of Part VIII — End of document.*

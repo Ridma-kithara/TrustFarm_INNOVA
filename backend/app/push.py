@@ -37,13 +37,14 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from .config import settings
 from .db import SessionLocal, set_context
 from .models import (
-    ConversationParticipant, Notification, NotificationDelivery, NotificationPreference, PushDevice,
+    ConversationParticipant, Membership, Notification, NotificationDelivery,
+    NotificationPreference, Organization, PushDevice,
 )
 
 log = logging.getLogger("trustfarm.push")
@@ -295,6 +296,47 @@ def create_notification(db: Session, *, org_id: int, user_id: int, type_: str, t
     except Exception as exc:
         log.warning("Push queueing skipped for notification id=%s: %s", n.id, type(exc).__name__)
     return n
+
+
+def revoke_push_access(db: Session, *, org_id: int, user_id: Optional[int] = None,
+                       reason: str = "access_revoked",
+                       now: Optional[datetime] = None) -> dict[str, int]:
+    """Revoke push devices and cancel pending deliveries after offboarding/suspension.
+
+    Called inside the caller's transaction when a membership is revoked/suspended or
+    an organisation is suspended/closing/closed. Tokens are wiped immediately so no
+    further provider call can target a removed employee's device; pending queue rows
+    are cancelled with an audit-friendly reason. No-op when nothing matches.
+    """
+    now = now or _now()
+    devices_q = select(PushDevice).where(
+        PushDevice.org_id == org_id, PushDevice.revoked_at.is_(None))
+    if user_id is not None:
+        devices_q = devices_q.where(PushDevice.user_id == user_id)
+    devices = list(db.scalars(devices_q.with_for_update()).all())
+    for device in devices:
+        device.enabled = False
+        device.revoked_at = device.revoked_at or now
+        device.token = ""
+        device.p256dh = None
+        device.auth_secret = None
+        device.updated_at = now
+    deliveries_q = select(NotificationDelivery).where(
+        NotificationDelivery.org_id == org_id,
+        NotificationDelivery.status.in_(("queued", "retry")),
+    )
+    if user_id is not None:
+        deliveries_q = deliveries_q.where(NotificationDelivery.notification_id.in_(
+            select(Notification.id).where(
+                Notification.org_id == org_id, Notification.user_id == user_id)))
+    deliveries = list(db.scalars(deliveries_q.with_for_update()).all())
+    for delivery in deliveries:
+        delivery.status = "cancelled"
+        delivery.last_error = _clean_error(reason) or "access_revoked"
+        delivery.next_attempt_at = None
+        delivery.updated_at = now
+    db.flush()
+    return {"devices_revoked": len(devices), "deliveries_cancelled": len(deliveries)}
 
 
 def queue_notification_push(db: Session, notification: Notification, now: Optional[datetime] = None) -> int:
@@ -761,6 +803,31 @@ def process_due_deliveries(db: Session, provider_registry: Optional[PushProvider
             delivery.updated_at = now
             counts["cancelled"] += 1
             continue
+        # Lifecycle defense-in-depth: never deliver to suspended/closed tenants or to
+        # users whose membership was suspended/revoked after the notification was queued.
+        org = db.get(Organization, notification.org_id)
+        if not org or org.status in ("suspended", "closed"):
+            delivery.status, delivery.last_error = "cancelled", "organization_inactive"
+            delivery.updated_at = now
+            delivery.next_attempt_at = None
+            counts["cancelled"] += 1
+            continue
+        membership = db.scalar(select(Membership).where(
+            Membership.org_id == notification.org_id,
+            Membership.user_id == notification.user_id,
+        ).limit(1))
+        if not membership or membership.status != "active":
+            delivery.status, delivery.last_error = "cancelled", "membership_inactive"
+            delivery.updated_at = now
+            delivery.next_attempt_at = None
+            counts["cancelled"] += 1
+            continue
+        if org.status == "closing" and membership.role != "owner":
+            delivery.status, delivery.last_error = "cancelled", "organization_closing"
+            delivery.updated_at = now
+            delivery.next_attempt_at = None
+            counts["cancelled"] += 1
+            continue
         if device.revoked_at or not device.enabled or not device.token:
             delivery.status, delivery.last_error = "cancelled", "device_revoked"
             delivery.updated_at = now
@@ -846,19 +913,42 @@ def process_due_deliveries(db: Session, provider_registry: Optional[PushProvider
 # Background worker lifecycle + diagnostics
 # ---------------------------------------------------------------------------
 _worker_task: Optional[asyncio.Task] = None
+_worker_started_at: Optional[str] = None
 _runtime_lock = threading.Lock()
 _runtime: dict[str, Any] = {
-    "last_run_at": None, "last_error": None, "last_counts": {},
+    "last_run_at": None, "last_success_at": None, "last_error": None,
+    "last_error_at": None, "consecutive_errors": 0, "ticks_total": 0,
+    "last_duration_ms": None, "last_counts": {},
 }
 
 
+def _record_tick_success(counts: dict[str, int], duration_ms: float) -> None:
+    now_iso = _now().isoformat()
+    with _runtime_lock:
+        _runtime["last_run_at"] = now_iso
+        _runtime["last_success_at"] = now_iso
+        _runtime["last_error"] = None
+        _runtime["consecutive_errors"] = 0
+        _runtime["last_counts"] = dict(counts)
+        _runtime["last_duration_ms"] = round(duration_ms, 1)
+        _runtime["ticks_total"] = int(_runtime.get("ticks_total") or 0) + 1
+
+
+def _record_tick_error(error_name: str) -> None:
+    now_iso = _now().isoformat()
+    with _runtime_lock:
+        _runtime["last_run_at"] = now_iso
+        _runtime["last_error"] = error_name
+        _runtime["last_error_at"] = now_iso
+        _runtime["consecutive_errors"] = int(_runtime.get("consecutive_errors") or 0) + 1
+        _runtime["ticks_total"] = int(_runtime.get("ticks_total") or 0) + 1
+
+
 def _worker_tick() -> dict[str, int]:
+    started = time.monotonic()
     with SessionLocal() as db:
         counts = process_due_deliveries(db)
-    with _runtime_lock:
-        _runtime["last_run_at"] = _now().isoformat()
-        _runtime["last_error"] = None
-        _runtime["last_counts"] = dict(counts)
+    _record_tick_success(counts, (time.monotonic() - started) * 1000.0)
     return counts
 
 
@@ -870,19 +960,18 @@ async def _worker_loop() -> None:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            with _runtime_lock:
-                _runtime["last_error"] = type(exc).__name__
-                _runtime["last_run_at"] = _now().isoformat()
+            _record_tick_error(type(exc).__name__)
             log.warning("Push worker tick failed: %s", type(exc).__name__)
         await asyncio.sleep(interval)
 
 
 def start_worker() -> None:
-    global _worker_task
+    global _worker_task, _worker_started_at
     if _worker_task is not None and not _worker_task.done():
         return
     if not settings.push_worker_enabled:
         return
+    _worker_started_at = _now().isoformat()
     _worker_task = asyncio.create_task(_worker_loop(), name="trustfarm-push-worker")
 
 
@@ -902,12 +991,46 @@ async def stop_worker() -> None:
 def runtime_status() -> dict:
     with _runtime_lock:
         runtime = dict(_runtime)
+    enabled = bool(settings.push_worker_enabled)
+    running = bool(_worker_task is not None and not _worker_task.done())
+    threshold = max(30, int(settings.push_worker_interval_seconds) * 3,
+                    int(settings.push_worker_max_staleness_seconds))
+    last_ok = runtime.get("last_success_at") or _worker_started_at
+    age: Optional[float] = None
+    if enabled and last_ok:
+        try:
+            age = max(0.0, (_now() - datetime.fromisoformat(last_ok)).total_seconds())
+        except Exception:
+            age = None
+    stale = bool(enabled and (age is None or age > threshold))
+    consecutive = int(runtime.get("consecutive_errors") or 0)
+    healthy = (not enabled) or (running and not stale and consecutive < 3)
     return {
-        "worker_enabled": bool(settings.push_worker_enabled),
-        "worker_running": bool(_worker_task is not None and not _worker_task.done()),
+        "worker_enabled": enabled,
+        "worker_running": running,
+        "worker_healthy": healthy,
+        "stale": stale,
+        "max_staleness_seconds": threshold,
+        "last_success_age_seconds": round(age, 1) if age is not None else None,
+        "consecutive_errors": consecutive,
         "interval_seconds": int(settings.push_worker_interval_seconds),
         "max_attempts": int(settings.push_max_attempts),
         "providers": _registry.summary(),
         "vapid_public_key": settings.vapid_public_key or None,
         "runtime": runtime,
     }
+
+
+def delivery_status_counts() -> dict[str, int]:
+    """Delivery queue counts per status for metrics (platform context, no tenant data)."""
+    try:
+        with SessionLocal() as db:
+            set_context(db, platform=True)
+            rows = db.execute(
+                select(NotificationDelivery.status, func.count())
+                .where(NotificationDelivery.device_id.is_not(None))
+                .group_by(NotificationDelivery.status)
+            ).all()
+        return {str(status or "unknown"): int(count) for status, count in rows}
+    except Exception:
+        return {"query_error": 1}

@@ -1,0 +1,217 @@
+name: TrustFarm security and verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Daily continuous scan (02:17 UTC) so new advisories are caught without a push.
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trustfarm-security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  policy-tests:
+    name: Policy, backup crypto and gate unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run stdlib/CLI regression tests
+        run: |
+          set -euo pipefail
+          openssl version
+          python3 tests/backup_crypto_test.py
+          python3 tests/backup_healthcheck_test.py
+          python3 tests/healthcheck_cli_test.py
+          python3 tests/security_gate_test.py
+          bash -n ops/backup.sh ops/restore.sh ops/restore_drill.sh ops/migrate_backup.sh ops/clean_db_check.sh ops/healthcheck.sh ops/security_gate.sh
+          python3 -m py_compile ops/backup_crypto.py ops/backup_healthcheck.py ops/security_gate.py
+
+  secret-scan:
+    name: Secret scan (working tree + full git history)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install pinned gitleaks 8.30.1 (checksum verified)
+        run: |
+          set -euo pipefail
+          base="https://github.com/gitleaks/gitleaks/releases/download/v8.30.1"
+          curl -fsSL -o /tmp/gitleaks.tar.gz "$base/gitleaks_8.30.1_linux_x64.tar.gz"
+          curl -fsSL -o /tmp/gitleaks_checksums.txt "$base/gitleaks_8.30.1_checksums.txt"
+          (cd /tmp && grep -E '  gitleaks_8\.30\.1_linux_x64\.tar\.gz$' gitleaks_checksums.txt | sha256sum -c -)
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          sudo install -m 755 /tmp/gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+      - name: Scan exported tree and full git history
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/tf-scan-tree && mkdir -p /tmp/tf-scan-tree
+          git archive HEAD | tar -x -C /tmp/tf-scan-tree
+          gitleaks dir /tmp/tf-scan-tree --config .gitleaks.toml --no-banner --redact --exit-code 1
+          gitleaks git . --config .gitleaks.toml --no-banner --redact --exit-code 1
+
+  security-scans:
+    name: Build, dependency, container and SAST security gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned scanners (checksums verified)
+        run: |
+          set -euo pipefail
+          python3 -m pip install bandit==1.8.6 pip-audit==2.9.0 semgrep==1.136.0
+          trivy_base="https://github.com/aquasecurity/trivy/releases/download/v0.77.0"
+          curl -fsSL -o /tmp/trivy.tar.gz "$trivy_base/trivy_0.77.0_Linux-64bit.tar.gz"
+          curl -fsSL -o /tmp/trivy_checksums.txt "$trivy_base/trivy_0.77.0_checksums.txt"
+          (cd /tmp && grep -E '  trivy_0\.77\.0_Linux-64bit\.tar\.gz$' trivy_checksums.txt | sha256sum -c -)
+          tar -xzf /tmp/trivy.tar.gz -C /tmp trivy
+          sudo install -m 755 /tmp/trivy /usr/local/bin/trivy
+          trivy --version
+          gitleaks_base="https://github.com/gitleaks/gitleaks/releases/download/v8.30.1"
+          curl -fsSL -o /tmp/gitleaks.tar.gz "$gitleaks_base/gitleaks_8.30.1_linux_x64.tar.gz"
+          curl -fsSL -o /tmp/gitleaks_checksums.txt "$gitleaks_base/gitleaks_8.30.1_checksums.txt"
+          (cd /tmp && grep -E '  gitleaks_8\.30\.1_linux_x64\.tar\.gz$' gitleaks_checksums.txt | sha256sum -c -)
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          sudo install -m 755 /tmp/gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+      - name: Generate ephemeral CI-only .env (values never logged)
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import secrets
+
+          values = {
+              "POSTGRES_PASSWORD": secrets.token_hex(24),
+              "APP_DB_PASSWORD": secrets.token_hex(24),
+              "JWT_SECRET": secrets.token_hex(32),
+              "ADMIN_EMAIL": "ci-admin@trustfarm-qa.invalid",
+              "ADMIN_PASSWORD": secrets.token_hex(20),
+              "MQTT_PASSWORD": secrets.token_hex(24),
+              "MQTT_DYNSEC_PASSWORD": secrets.token_hex(24),
+          }
+          lines = []
+          for line in pathlib.Path(".env.example").read_text().splitlines():
+              if "=" in line and not line.lstrip().startswith("#"):
+                  key = line.split("=", 1)[0].strip()
+                  if key in values:
+                      line = f"{key}={values[key]}"
+              lines.append(line)
+          pathlib.Path(".env").write_text("\n".join(lines) + "\n")
+          PY
+          chmod 600 .env
+          echo "Ephemeral CI-only .env generated"
+      - name: Run authorized security gate (builds images; current DB; narrow exceptions only)
+        env:
+          SEMGREP_SEND_METRICS: "off"
+          TF_SECURITY_REPORT_DIR: /tmp/trustfarm-security-reports
+        run: ./ops/security_gate.sh
+      - name: Upload redacted scan reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trustfarm-security-reports
+          path: /tmp/trustfarm-security-reports
+          retention-days: 7
+          if-no-files-found: warn
+
+  integration-tests:
+    name: Compose integration, migration and backup/restore drill
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Generate ephemeral CI-only .env (values never logged)
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import secrets
+
+          values = {
+              "POSTGRES_PASSWORD": secrets.token_hex(24),
+              "APP_DB_PASSWORD": secrets.token_hex(24),
+              "JWT_SECRET": secrets.token_hex(32),
+              "ADMIN_EMAIL": "ci-admin@trustfarm-qa.invalid",
+              "ADMIN_PASSWORD": secrets.token_hex(20),
+              "MQTT_PASSWORD": secrets.token_hex(24),
+              "MQTT_DYNSEC_PASSWORD": secrets.token_hex(24),
+          }
+          lines = []
+          for line in pathlib.Path(".env.example").read_text().splitlines():
+              if "=" in line and not line.lstrip().startswith("#"):
+                  key = line.split("=", 1)[0].strip()
+                  if key in values:
+                      line = f"{key}={values[key]}"
+              lines.append(line)
+          pathlib.Path(".env").write_text("\n".join(lines) + "\n")
+          PY
+          chmod 600 .env
+          echo "Ephemeral CI-only .env generated"
+      - name: Build images and train synthetic assistant models
+        run: |
+          set -euo pipefail
+          docker compose build db mqtt clamav ai_service migrate backend web
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$PWD/ai_service/models:/app/models" \
+            trustfarm_innova2026-ai_service:latest python /app/train.py > /tmp/tf-train.log 2>&1
+          echo "Synthetic assistant models trained for CI only"
+      - name: Start stack and wait for readiness
+        run: |
+          set -euo pipefail
+          docker compose up -d
+          ready=0
+          for i in $(seq 1 120); do
+            if curl -fsS --max-time 5 http://127.0.0.1:8000/ready > /tmp/tf-ready.json 2>/dev/null; then
+              if python3 -c 'import json,sys; d=json.load(open("/tmp/tf-ready.json")); sys.exit(0 if d.get("ok") else 1)'; then
+                ready=1
+                echo "Stack ready on attempt $i"
+                break
+              fi
+            fi
+            sleep 5
+          done
+          if [ "$ready" != "1" ]; then
+            echo "Stack did not become ready" >&2
+            docker compose ps >&2 || true
+            exit 1
+          fi
+      - name: Backend unit and integration regression tests
+        run: |
+          set -euo pipefail
+          docker compose exec -T backend python - < tests/unit_test.py
+          python3 tests/platform_test.py
+          python3 tests/communication_test.py
+          python3 tests/iot_test.py
+          python3 tests/smoke_test.py
+          python3 tests/smoke_test.py
+      - name: Clean-database migration check (disposable PostgreSQL)
+        run: ./ops/clean_db_check.sh
+      - name: Authenticated backup/restore drill (sequential)
+        run: ./ops/restore_drill.sh
+      - name: Stop CI stack
+        if: always()
+        run: docker compose down -v --remove-orphans || true

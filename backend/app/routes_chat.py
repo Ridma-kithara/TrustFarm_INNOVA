@@ -15,11 +15,13 @@ import json
 import logging
 import os
 import re
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+import jwt
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -33,8 +35,8 @@ from .config import settings
 from .db import SessionLocal, get_db, set_context
 from .models import (
     Attachment, CallParticipant, CallSession, Conversation, ConversationParticipant, ConversationPin,
-    Farm, FarmAssignment, Membership, Message, MessageReaction, MessageStar, Notification, UploadQuarantine,
-    User,
+    Farm, FarmAssignment, Membership, Message, MessageReaction, MessageStar, Notification, SessionRecord,
+    UploadQuarantine, User,
 )
 from .realtime import Connection, hub
 
@@ -1146,7 +1148,17 @@ async def upload_attachment(conversation_id: int, request: Request,
     now = datetime.now(timezone.utc)
     scan_detail = (scan.detail or (f"signature:{scan.signature}" if scan.signature else "ok"))[:200]
     if scan.status == "infected":
-        quarantine_key = await asyncio.to_thread(security_scan.quarantine_bytes, data)
+        try:
+            quarantine_key = await asyncio.to_thread(security_scan.quarantine_bytes, data)
+        except security_scan.QuarantineError as exc:
+            audit(db, org_id=actor.org_id, actor_user_id=actor.user.id,
+                  action="message.attachment_quarantine_failed", resource_type="conversation",
+                  resource_id=str(c.id),
+                  metadata={"conversation_id": c.id, "mime": mime, "size_bytes": len(data),
+                            "engine": scan.engine, "reason": str(exc)[:120]},
+                  request=request)
+            db.commit()
+            raise HTTPException(503, "Malware was detected but quarantine storage is unavailable; upload rejected")
         db.add(UploadQuarantine(
             org_id=actor.org_id, uploader_id=actor.user.id, conversation_id=c.id,
             filename=safe_name, mime=mime, size_bytes=len(data), checksum=checksum,
@@ -1537,6 +1549,46 @@ def _ws_signal_allowed(call_id: int, from_user_id: int, to_user_id: int, org_id:
         return bool(a and b)
 
 
+def _ws_revalidate(token: str, org_id: int, user_id: int) -> bool:
+    """Re-check revocation/membership/org status for an established socket.
+
+    Access-token expiry alone does not close the socket (the session id/token_version
+    must still be valid); REST token refresh continues independently. Revocation,
+    logout, org suspension/closure or membership removal closes it within one
+    revalidation interval.
+    """
+    try:
+        data = jwt.decode(token, settings.jwt_secret, algorithms=["HS256"],
+                          options={"verify_exp": False})
+        if data.get("type") != "access":
+            return False
+        uid = int(data["sub"])
+        tv = int(data.get("tv", 0))
+    except Exception:
+        return False
+    if uid != user_id:
+        return False
+    with SessionLocal() as db:
+        try:
+            set_context(db, user_id=uid)
+            user = db.get(User, uid)
+            if not user or user.status != "active" or int(user.token_version) != tv:
+                return False
+            sid = data.get("sid")
+            if sid:
+                sess = db.get(SessionRecord, int(sid))
+                if not sess or sess.user_id != uid or sess.revoked_at:
+                    return False
+            actor = auth_module.actor_for_token(db, user, data, str(org_id))
+            if not any(p in actor.permissions for p in ("chat.use", "chat.use_readonly")):
+                return False
+            return actor.user.id == user_id and actor.org_id == org_id
+        except HTTPException:
+            return False
+        except Exception:
+            return False
+
+
 @router.websocket("/ws/chat")
 async def chat_websocket(websocket: WebSocket):
     await websocket.accept()
@@ -1561,6 +1613,11 @@ async def chat_websocket(websocket: WebSocket):
             await websocket.close(code=4401, reason="Invalid session")
             return
         user_id, org_id = actor.user.id, actor.org_id
+        ws_token = first["token"]
+        max_conns = max(1, int(settings.ws_max_connections_per_user))
+        if hub.connection_count(org_id=org_id, user_id=user_id) >= max_conns:
+            await websocket.close(code=4429, reason="Too many concurrent connections")
+            return
         peers = await asyncio.to_thread(_ws_peer_ids, user_id, org_id)
         conv_ids = await asyncio.to_thread(_ws_conversation_ids, user_id, org_id)
         conn = Connection(websocket=websocket, user_id=user_id, org_id=org_id)
@@ -1578,13 +1635,31 @@ async def chat_websocket(websocket: WebSocket):
             await hub.send_to_users(org_id, peers, {
                 "type": "presence", "data": {"user_id": user_id, "online": True}}, exclude_ws=websocket)
 
+        idle_timeout = max(10.0, float(settings.ws_idle_timeout_seconds))
+        recheck_interval = max(5.0, float(settings.ws_auth_recheck_seconds))
+        last_auth_check = time.monotonic()
         while True:
             try:
-                msg = await websocket.receive_json()
+                msg = await asyncio.wait_for(websocket.receive_json(), timeout=idle_timeout)
+            except asyncio.TimeoutError:
+                try:
+                    await websocket.close(code=4408, reason="Idle timeout")
+                except Exception:
+                    pass
+                break
             except WebSocketDisconnect:
                 break
             except Exception:
                 break
+            if time.monotonic() - last_auth_check >= recheck_interval:
+                still_valid = await asyncio.to_thread(_ws_revalidate, ws_token, org_id, user_id)
+                if not still_valid:
+                    try:
+                        await websocket.close(code=4401, reason="Session no longer valid")
+                    except Exception:
+                        pass
+                    break
+                last_auth_check = time.monotonic()
             if not isinstance(msg, dict):
                 continue
             mtype = msg.get("type")

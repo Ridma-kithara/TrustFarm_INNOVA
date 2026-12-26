@@ -1,6 +1,6 @@
 {
   "audit": "TrustFarm INNOVA fresh browser/UI/accessibility audit (post push/ClamAV/calls/mobile parity phase)",
-  "executed_at_utc": "2026-12-25T02:19:04Z",
+  "executed_at_utc": "2026-12-26T03:29:13Z",
   "web_url": "http://localhost:3000",
   "backend_url": "http://localhost:8000",
   "build": "final web image (React Router 7.18.8, push service worker, settings push UI, chat reactions/replies/group management/calls)",
@@ -358,7 +358,7 @@
         "requestFailed": [],
         "serverErrors": []
       },
-      "durationMs": 36474
+      "durationMs": 36125
     },
     {
       "engine": "chromium",
@@ -643,7 +643,7 @@
         "requestFailed": [],
         "serverErrors": []
       },
-      "durationMs": 26487
+      "durationMs": 26251
     },
     {
       "engine": "webkit",
@@ -928,7 +928,7 @@
         "requestFailed": [],
         "serverErrors": []
       },
-      "durationMs": 28803
+      "durationMs": 28742
     },
     {
       "engine": "webkit",
@@ -1213,7 +1213,7 @@
         "requestFailed": [],
         "serverErrors": []
       },
-      "durationMs": 28668
+      "durationMs": 28576
     },
     {
       "engine": "firefox",
@@ -1498,7 +1498,7 @@
         "requestFailed": [],
         "serverErrors": []
       },
-      "durationMs": 31209
+      "durationMs": 30875
     },
     {
       "engine": "firefox",
@@ -1783,7 +1783,7 @@
         "requestFailed": [],
         "serverErrors": []
       },
-      "durationMs": 30177
+      "durationMs": 30163
     }
   ]
 }

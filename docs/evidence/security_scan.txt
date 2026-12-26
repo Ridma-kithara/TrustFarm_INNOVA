@@ -1,139 +1,181 @@
 TrustFarm INNOVA — security / secret / dependency / container scan evidence
-Date (UTC): 2026-12-25
-Scope: tracked + non-ignored untracked repository files (exported to /tmp/tf-scan-tree excluding .env, .git and ignored build output), local built container images, live HTTP headers and runtime exposure of the local Compose stack.
-Tools executed: custom high-signal secret scan, gitleaks 8.30.1, trivy 0.77.0, bandit, semgrep 1.136.0, pip-audit, npm audit.
-Tools installed outside the repository for this audit: gitleaks/trivy binaries in /tmp/tf-sec-bin, semgrep venv in /tmp/tf-sec-semgrep, bandit/pip-audit venv in /tmp/tf-sec-tools (not committed).
-Result summary: no credential-shaped secrets found in the working tree or git history; 0 application dependency vulnerabilities in Python/npm/lockfile scans; 17 Low / 0 Medium / 0 High bandit findings; 1 semgrep WARNING (Web Push P-256 required by RFC 8291); 4 Trivy LOW Dockerfile HEALTHCHECK notes; container base-image OS package findings remain (see table) and are reported, not hidden.
+Date (UTC): 2026-12-26
+Scope: exported tracked + non-ignored untracked repository tree (excluding .env, .git and ignored output), locally built final pinned/flattened container images, dependency freezes from those images, live HTTP headers and runtime exposure of the local Compose stack.
+Tools executed: custom high-signal secret scan, gitleaks 8.30.1 (directory + full git history), Trivy 0.77.0 (image, filesystem, config), Bandit 1.8.6, Semgrep 1.136.0, pip-audit 2.9.0, npm audit (Node 24 container).
+Authorized gate: ops/security_gate.sh + ops/security_gate.py evaluated fresh reports against ops/security_exceptions.json (narrow, exact-ID/package/image/path entries expiring 2027-03-31) — PASS with 0 unexcused findings.
+Tools installed outside the repository for this audit: /tmp/tf-sec-bin (trivy/gitleaks), /tmp/tf-sec-semgrep (semgrep), /tmp/tf-sec-tools (bandit/pip-audit). Not committed.
+Important scan snapshots: Trivy image/fs scans used the locally cached vulnerability DB snapshot updated 2026-12-24 (NextUpdate 2026-12-25); the local DB refresh failed on network egress timeout (mirror.gcr.io OCI context deadline exceeded), so --skip-db-update was used for offline verification on 2026-12-26. CI (.github/workflows/security.yml) runs the same script without --skip-db-update and downloads a fresh DB; scheduled daily.
+Result summary: no credential-shaped secrets in working tree or git history; 0 application dependency vulnerabilities in Python/npm/lockfile scans; 298 residual base-image OS CVE/image-package exception applications (1 Critical + 297 High occurrences across 86 exact vuln/package pairs, 27 unique CVE IDs; 0 fixable — no FixedVersion reported) plus 1 upstream Debian snakeoil demo key; 3 HIGH DS-0002 Dockerfile misconfiguration entries (upstream entrypoint root-before-drop in derived ops/images wrappers, applied in both trivy fs and config reports = 6 appearances); 20 Low / 0 Medium / 0 High Bandit findings; 1 triaged protocol-required Semgrep WARNING (Web Push P-256); 7 LOW HEALTHCHECK notes.
 
 ==========================================================================
---- custom high-signal secret / client-key / firmware scan ---
-scanned_files=426 (302 text files; exported tree after final documentation edits)
+--- custom high-signal secret / client-key / firmware scan (2026-12-26) ---
+Tree: /tmp/tf-scan-tree exported from tracked + non-ignored untracked files (442 files)
+scanned_files=318 (text files)
 high_signal_secret_hits=0
-patterns: PEM private-key blocks, AWS AKIA keys, Google AIza keys, GitHub tokens, Slack tokens, Stripe live keys, JWT-like tokens
+patterns: PEM private-key blocks, AWS AKIA keys, Google API keys, GitHub/Slack/Stripe tokens, JWT-like tokens
 tracked_dotenv=no
-local_dotenv_ignored=yes (.gitignore:1)
+local_dotenv_ignored=yes (.gitignore)
 tracked_key_or_cert_files=0
 client_side_gemini_key_values=0
-client_side_gemini_env_name_mentions=1 (web/src/pages/Models.tsx)
-  note: UI warning copy instructing users never to supply the key client-side; no key value present.
-firmware_setInsecure_source_calls=0 (firmware/esp32/src, firmware/esp32/include)
-firmware_setInsecure_doc_mentions=1 (firmware/esp32/README.md explains that setInsecure() is never used)
+client_side_gemini_env_name_mentions=1 (web/src/pages/Models.tsx — UI warning copy only; no key value)
+firmware_setInsecure_hits=0 (firmware/esp32/src, firmware/esp32/include; README explains setInsecure() is never used)
 
---- gitleaks 8.30.1 (default rules; narrow repo .gitleaks.toml allowlist) ---
-Command (directory): gitleaks dir /tmp/tf-scan-tree --config .gitleaks.toml --no-banner --redact --exit-code 1
-  Result: exit 0 — no leaks found (4.73 MB scanned, ~251 ms)
-Command (git history): gitleaks git . --config .gitleaks.toml --no-banner --redact --exit-code 1
-  Result: exit 0 — no leaks found (full history through the follow-on delivery commits; 5.29 MB scanned)
-  Re-verification note: the history scan was repeated after the final documentation/evidence commit; the
-  final evidence-commit itself only updates this text and does not introduce code or credentials.
-Allowlist transparency: without .gitleaks.toml, gitleaks reported 3 generic-api-key false positives in
-historical documentation lines only (docs/evidence/clean_db_migration.txt lines 29/33 containing the public
-migration filename 005_auth_rls.sql; docs/TRUSTFARM_NEXT_PHASE.md historical line 2748 containing
-"MQTT connections, auth failures, publish/ingest rate"). The line-targeted regexes in .gitleaks.toml match
-only those two documentation strings; no path-wide or keyword-wide exemptions. Current working-tree wording
-was also adjusted where safe; the git-history occurrences remain due to no-history-rewrite policy.
+--- gitleaks 8.30.1 (ops/security_gate.sh fresh run) ---
+Command (directory): gitleaks dir <exported tree> --config .gitleaks.toml --no-banner --redact --exit-code 1
+  Result: exit 0 — no leaks found (~5.01 MB, 271 ms)
+Command (full history): gitleaks git . --config .gitleaks.toml --no-banner --redact --exit-code 1
+  Result: exit 0 — 31 commits scanned, no leaks found (~5.29 MB, 786 ms)
+Allowlist transparency: .gitleaks.toml extends the default ruleset and contains only two line-targeted regexes
+for confirmed historical documentation false positives (the public migration filename 005_auth_rls.sql and a
+historical monitoring wording string). No path-wide, keyword-wide or rule-wide exclusions. Current wording was
+reworded where safe; historical occurrences remain because force-push/history rewrite is prohibited.
 
---- bandit (backend/app, ai_service) ---
-Command: bandit -r backend/app ai_service (tool venv /tmp/tf-sec-tools)
-Result: exit 1 due to Low findings only
-  Total lines of code: 9409
-  Total issues by severity: Low 17, Medium 0, High 0
-  Confidence: Medium 4, High 13
-  Low findings are B110 best-effort try/except/pass and B105 weak-password deny-list/token-blanking
-  constants; no Medium/High findings, no #nosec suppressions.
+--- bandit 1.8.6 ---
+Command: bandit -r backend/app ai_service -f json -o bandit.json
+Result: exit 1 due to Low findings only; 0 errors; 0 #nosec suppressions
+  Total lines of code: 10106
+  Severity: LOW 20, MEDIUM 0, HIGH 0, UNDEFINED 0
+  Confidence: HIGH 15, MEDIUM 5, LOW 0
+  Low findings are B110 best-effort try/except/pass and B105 weak-password deny-list / token-blanking constants.
+  No Medium/High findings; gate blocks any HIGH Bandit finding.
 
---- semgrep 1.136.0 ---
-Command: semgrep scan --config p/security-audit --metrics off --json --output /tmp/tf_semgrep.json backend/app ai_service web/src
-Result: 101 rules, 84 targets, 1 finding (WARNING), 3 partial-parsing warnings, 0 high/critical findings
+--- semgrep 1.136.0 (p/security-audit) ---
+Command: semgrep scan --config p/security-audit --metrics off --json --output semgrep.json backend/app ai_service web/src
+Result: 101 rules run on 85 files, 1 finding (WARNING), 3 partial-parsing errors, 0 high/critical findings
 Finding:
-  backend/app/push.py:379 python.cryptography.security.insufficient-ec-key-size
-  "SECP256R1 / P-256" — triaged as protocol-required: RFC 8291 Web Push aes128gcm mandates P-256 ECDH.
-  Not a vulnerability; cannot be replaced with P-384/P-521 without breaking Web Push.
-Partial parsing warnings (TypeScript parser limitation on JSX generic/type syntax, files still compiled by
-Vite/tsc): web/src/pages/Field.tsx, Landing.tsx, Overview.tsx. No blocking security finding.
+  backend/app/push.py:421 python.cryptography.security.insufficient-ec-key-size
+  SECP256R1 / P-256 — triaged as protocol-required: RFC 8291 Web Push aes128gcm mandates P-256 ECDH for
+  application-server key agreement; changing curves would break Web Push interoperability. Not a vulnerability;
+  registered as a narrow expiring SAST exception (ops/security_exceptions.json).
+Partial parsing warnings (TypeScript JSX parser limitation; files compile under Vite/tsc):
+  web/src/pages/Field.tsx:145, web/src/pages/Landing.tsx:255, web/src/pages/Overview.tsx:253. No blocking security finding.
 
 --- trivy 0.77.0 filesystem / lockfiles / IaC config ---
-Command: TRIVY_CACHE_DIR=/tmp/tf-trivy-cache trivy fs --scanners vuln,secret,misconfig /tmp/tf-scan-tree
-Result: exit 0
-  Lockfile dependency vulnerabilities: 0
-    ai_service/requirements.txt (pip) 0
-    backend/requirements.txt (pip) 0
-    mobile/ios/Podfile.lock (cocoapods) 0
-    mobile/macos/Podfile.lock (cocoapods) 0
-    mobile/pubspec.lock (pub) 0
-    web/package-lock.json (npm) 0
-  Secrets: 0
-  Misconfigurations: 4 LOW — DS-0026 "No HEALTHCHECK defined" in ai_service/Dockerfile, backend/Dockerfile,
-    tools/Dockerfile, web/Dockerfile. Compose defines healthchecks for db/mqtt/clamav/ai_service/backend/web
-    (image-level HEALTHCHECK is absent; tools/simulator is an optional demo-profile process, not a service).
-  `trivy config` detected the same 4 Dockerfile targets; docker-compose.yml was reviewed manually.
+Commands: trivy fs --scanners vuln,secret,misconfig --format json <tree>
+          trivy config --format json <tree>
+Result: exit 0; 0 lockfile/dependency vulnerabilities, 0 secrets.
+  ai_service/requirements.txt (pip): 0
+  backend/requirements.txt (pip): 0
+  mobile/ios/Podfile.lock (cocoapods): 0
+  mobile/macos/Podfile.lock (cocoapods): 0
+  mobile/pubspec.lock (pub): 0
+  web/package-lock.json (npm): 0
+Misconfigurations (same in fs and config reports):
+  3 HIGH DS-0002 "Image user should not be 'root'" in ops/images/clamav/Dockerfile, ops/images/mosquitto/Dockerfile,
+    ops/images/postgres/Dockerfile. These derived images intentionally preserve the upstream entrypoint contract
+    that starts as root to prepare/own volumes and then drops privileges (setpriv/gosu wrapper, broker/clamd users);
+    documented as narrow expired exceptions, not broad suppression. backend/migrate (10001), ai_service (10002),
+    web (nginx uid 101) and tools/simulator (10001) declare non-root users.
+  7 LOW DS-0026 "No HEALTHCHECK defined" notes (ai_service, backend, tools, web and the three derived ops/images
+    Dockerfiles). Compose defines service healthchecks for db, mqtt, clamav, ai_service, backend and web; tools/
+    simulator is an optional profile-only demo process. No HIGH/CRITICAL misconfig left unaccounted.
 
---- trivy 0.77.0 container image scan (vuln,secret) ---
-All images scanned locally on 2026-12-25; counts are OS/base-image package findings from the Trivy DB
-(no application-dependency findings were reported in the project images; lockfile scans above are 0).
-Image                                      total  CRIT H  MED  LOW  UNK  secrets  note
-trustfarm_innova2026-backend:latest        220     0   53   79   69   19   0      3.12-slim base; 0 High fixable
-trustfarm_innova2026-web:latest             19     0    9    7    3    0   0      nginx:alpine base; all 19 fixable
-trustfarm_innova2026-ai_service:latest     227     0   56   82   70   19   0      3.12-slim base; 3 High fixable
-trustfarm_innova2026-simulator:latest      220     0   53   79   69   19   0      3.12-slim base; 0 High fixable
-clamav/clamav:stable                         24     0    3   12    9    0   0      upstream image (busybox/libcurl etc.)
-eclipse-mosquitto:2                         61     1   20   26   14    0   0      upstream image (brotli/busybox etc.)
-postgres:16                                730     2  189  330  182   27   1      upstream Debian base; 1 expected standard
-                                                                                 /etc/ssl/private/ssl-cert-snakeoil.key
-Honest interpretation: these are mutable-tag base-image package findings outside application code. They were
-not remediated in this phase (image digest pinning/rebuild-uptime policy and base-image refresh are deployment
-hardening actions; third-party images are outside this repo). The app Dockerfiles were hardened to run as
-non-root (backend/migrate uid 10001, web nginx user uid 101, tools uid 10001) and web/tools no longer show the
-trivy HIGH "root user" finding; remaining repo findings are LOW HEALTHCHECK notes above.
+--- trivy 0.77.0 container image scan (vuln,secret; final flattened/pinned images, 2026-12-26) ---
+Image                                        total CRIT HIGH MED LOW UNK secrets note
+trustfarm_innova2026-backend:latest           214    0   53  74  68  19     0    python:3.12-slim base; 0 fixable; 0 app-dep findings
+trustfarm_innova2026-migrate:latest           214    0   53  74  68  19     0    same final backend Dockerfile; 0 fixable
+trustfarm_innova2026-ai_service:latest        214    0   53  74  68  19     0    python:3.12-slim base; 0 fixable; 0 app-dep findings
+trustfarm_innova2026-tools:latest             214    0   53  74  68  19     0    also covers simulator/simulator_b; 0 fixable
+trustfarm_innova2026-web:latest                 0    0    0   0   0   0     0    nginx:alpine pinned digest + apk upgrade
+trustfarm_innova2026-db:latest                422    1   85 162 151  23     1    postgres:16 pinned digest + apt upgrade; 0 fixable
+trustfarm_innova2026-mqtt:latest                0    0    0   0   0   0     0    eclipse-mosquitto:2 pinned digest + apk upgrade
+trustfarm_innova2026-clamav:latest              0    0    0   0   0   0     0    clamav/clamav:stable pinned digest + apk upgrade
+Final image IDs (locally built, running stack matches):
+  backend ab7b060411ae663b3f517f6ab757a2d654cd3585fc5683aa822b9dd214b0a12d
+  migrate a0790ad09a0d54ab00be60638c0e92f5995df206ad4356babf9ba08f0379948c
+  ai_service d787ec5356a8abd68180ea985b4d8430ed3d02865bd7062ae73a1ab20e33057f
+  web ab7bd9d71e58212dc5db6a66a11e1e38f3fd08683f987e1419ac4ebd205ce39b
+  db bd8dc0cd33fda4959a5e3daae996122bc1957724748c1dad07e0a0070a145025
+  mqtt 12403a4c863391bd6c9211c0b9e9be6edc1de579fe78c26705b773f8a0b280a4
+  clamav 1a32f7aae02b6bbce551e4f0d253512c3a3d1ed1a0d78f975fd5f913f1285cfc
+  tools/simulator/simulator_b 68085c4c84ebbabd5be624439a6a825c1870cea756bb83541640ee5e81aa01b3
 
---- dependency remediation and audits ---
-Python: backend/requirements.txt upgraded fastapi==0.168.4 (container resolves starlette 1.11.2, anyio 4.16.0,
-h2 4.4.1, hpack 4.2.0, dnspython 2.9.2, python-dotenv 1.2.4); added dnspython>=2.9.2, python-dotenv>=1.2.2;
-requirements-notify.txt adds cryptography>=42, h2>=4.4.1, hpack>=4.2.0. Container freeze saved (51 lines,
-/tmp/tf_final_freeze.txt; list not sensitive).
-pip-audit: both the resolved container freeze (--no-deps) and requirements files reported
-"No known vulnerabilities found" (FREEZE_EXIT=0, REQ_EXIT=0).
-npm audit --omit=dev in web/: found 0 vulnerabilities (fresh; react-router-dom 7.18.8, package-lock unchanged).
-Earlier remediation: react-router-dom 6.30.6 → 7.18.8 cleared 1 high + 1 moderate advisory; web rebuilt and
-browser audit repeated.
+Exact residual Critical/High CVEs (all base-image OS packages; Trivy reports no FixedVersion; 0 fixable):
+  App images (backend, migrate, ai_service, tools/simulator) — 16 unique CVE IDs, 53 vuln/package pairs, all HIGH:
+    CVE-2025-69720 (libncursesw6, libtinfo6, ncurses-base, ncurses-bin)
+    CVE-2026-119373, CVE-2026-119374, CVE-2026-119379, CVE-2026-119586, CVE-2026-154739, CVE-2026-154740 (libsqlite3-0)
+    CVE-2026-146838 (libc-bin, libc6)
+    CVE-2026-16742 (libsystemd0, libudev1)
+    CVE-2026-54369 (libacl1)
+    CVE-2026-76642, CVE-2026-78408, CVE-2026-78409, CVE-2026-78410 (bsdutils, libblkid1, liblastlog2-2, libmount1,
+      libsmartcols1, libuuid1, login, mount, util-linux)
+    CVE-2026-91094 (dpkg)
+    CVE-2026-9538 (perl-base)
+  DB image — 27 unique CVE IDs (includes the 16 above where the same CVE affects DB packages), 86 vuln/package pairs total:
+    1 CRITICAL: CVE-2026-6653 (libxml2)
+    11 additional DB-only CVE IDs (HIGH):
+      CVE-2026-137717, CVE-2026-144713, CVE-2026-144715 (libgssapi-krb5-2, libk5crypto3, libkrb5-3, libkrb5support0)
+      CVE-2026-24882 (dirmngr, gnupg, gnupg-l10n, gpg, gpg-agent, gpgconf, gpgsm)
+      CVE-2026-74860, CVE-2026-86138, CVE-2026-86140, CVE-2026-86142, CVE-2026-86143, CVE-2026-86144 (libxml2)
+    Plus HIGH occurrences of the shared IDs above on DB packages (perl/perl-modules-5.40, libc-l10n/locales,
+      systemd/libsystemd-shared, etc. — exact pairs in ops/security_exceptions.json).
+  Secrets: 1 HIGH secret finding in db image: /etc/ssl/private/ssl-cert-snakeoil.key (RuleID private-key) — upstream
+    Debian ssl-cert demo key shipped by the postgres:16 base image; not a TrustFarm credential, not used for any
+    TLS endpoint; registered as a narrow image+rule+path exception; Trivy masks the key content in its report.
+Mitigation already applied: final images are flattened to clean FROM scratch single-layer filesystems (removes stale
+lower-layer packages/binaries such as old setuptools/gosu/pip from scan artefacts), production images pinned to
+verified digests, pip removed from runtime, app services non-root, derived DB image replaces vulnerable gosu binary
+with a setpriv wrapper, web/tools/mqtt/clamav scan clean. Residual Debian vulnerabilities have no upstream fix in the
+pinned base snapshot; production readiness remains BLOCKED until upstream base digests refresh and the Critical/High
+counts clear or are explicitly risk-accepted by owners after review. Gate exceptions expire 2027-03-31 and must be
+re-reviewed on base refresh (new Critical/High findings fail immediately).
 
---- live HTTP security headers ---
-web / (200):
-  Server: nginx
-  X-Content-Type-Options: nosniff
-  X-Frame-Options: DENY
-  Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: geolocation=(), microphone=(self), camera=(self), payment=(), usb=()
-  Cross-Origin-Opener-Policy: same-origin
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
-  Cache-Control: no-cache on index
-web /healthz: 200 ok with the same security headers
-backend GET /health (headers): server uvicorn; x-content-type-options nosniff; x-frame-options DENY;
+--- dependency audits ---
+pip-audit 2.9.0 (resolved backend container freeze: 51 packages; AI container freeze: 29 packages; --no-deps --disable-pip):
+  backend: 0 vulnerabilities; ai_service: 0 vulnerabilities
+npm audit --omit=dev (web/, Node 24 container): 0 vulnerabilities (metadata total 134: 21 prod, 114 dev, 50 optional)
+Trivy filesystem lockfile scan above: 0 vulnerabilities in ai/backend/mobile/web lockfiles.
+
+--- authorized security gate result (ops/security_gate.sh) ---
+Gate status: PASS (exit 0) — 0 unexcused violations
+Reports evaluated: 8 Trivy image reports + Trivy fs + Trivy config + Semgrep + Bandit + 2 pip-audit + npm audit
+Counts: trivy_vulns_critical=1, trivy_vulns_high=297, trivy_vulns_medium=458, trivy_vulns_low=423,
+  trivy_vulns_other=99, trivy_secrets=1, trivy_misconfigs_critical_high=6, semgrep_findings=1,
+  bandit_high=0, bandit_medium=0, bandit_low=20, pip_audit_vulns=0, npm_audit_critical_high=0
+Narrow exception register: ops/security_exceptions.json (91 exact records: 86 vuln/package records covering
+  298 image applications, 1 secret record, 3 misconfig records covering 6 fs+config appearances, 1 SAST record;
+  all expire 2027-03-31, all carry explicit rationale; reviewed 2026-12-26). Applied: 306; unexcused: 0.
+Gate fails closed on any new Critical/High vulnerability, secret, HIGH misconfiguration, blocking SAST finding,
+pip/npm vulnerability, malformed/missing report, or expired exception. Unit coverage: tests/security_gate_test.py
+8 tests pass. CI workflow .github/workflows/security.yml enforces this gate (not yet executed on GitHub Actions
+from this local environment; workflow YAML and shell blocks syntax-validated, script locally executed).
+
+--- live HTTP security headers and runtime exposure (2026-12-26) ---
+web / (200): nginx; X-Content-Type-Options nosniff; X-Frame-Options DENY; Referrer-Policy strict-origin-when-cross-origin;
+  Permissions-Policy geolocation=(), microphone=(self), camera=(self), payment=(), usb=();
+  Cross-Origin-Opener-Policy same-origin; Content-Security-Policy default-src 'self'; script-src 'self';
+  style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self';
+  media-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self';
+  form-action 'self'; frame-ancestors 'none'; Cache-Control no-cache.
+web /healthz (200): same security headers.
+backend GET /health (200; HEAD returns 405): server uvicorn; x-content-type-options nosniff; x-frame-options DENY;
   referrer-policy no-referrer; permissions-policy geolocation=(), microphone=(self), camera=(self);
-  cross-origin-opener-policy same-origin; cache-control no-store (HEAD returns 405 because FastAPI route is GET)
-backend /ready: {"ok":true,"checks":{"database":{"ok":true},"mqtt_broker":{"ok":true,"enabled":true},"malware_scanner":{"ok":true,"enabled":true,"engine":"clamav"},"push_worker":{"ok":true,"enabled":true}}}
+  cross-origin-opener-policy same-origin; cache-control no-store; x-request-id present.
+backend /ready (200): ok=true with database, mqtt_broker, malware_scanner (clamav, reachable, signatures_ok),
+  quarantine_storage, media_storage, push_worker (running, not stale) and mqtt_client checks — no secrets.
+backend /metrics: pool/push/mqtt/ws/quarantine/clamav counters exposed; no secrets (asserted in smoke tests).
+Containers (docker compose ps): backend, ai_service, web, db, mqtt, clamav all running/healthy; host ports bound
+  to 127.0.0.1 only (backend 8000, ai_service 8001, db 5432, mqtt 1883, web 3000->8080); ClamAV has no host port.
+Runtime users: backend/migrate uid 10001:10001, ai_service 10002:10002, web nginx user, tools/simulator 10001:10001.
+Final web bundle check: built from current source (chat.send/common.send/details labels verified by browser audit);
+  0 API-key-pattern files; only warning-copy env mentions.
 
---- built web bundle check ---
-AIza-pattern files in /usr/share/nginx/html: 0
-literal GEMINI_API_KEY occurrences in built assets: 2 (Models page warning copy only; no key value)
+--- fresh verification evidence summary (2026-12-26; detailed logs under docs/evidence/) ---
+unit_test.txt 41/41 OK; platform_test.txt 39/39; communication_test.txt 7/7; iot_test.txt 18/18;
+smoke_test.txt 31/31 twice; clean_db_migration.txt 7 migrations applied/idempotent, 55 tables/55 RLS/54 forced/70 policies,
+empty-context probes 0, disposable backend health/ready 200; restore-drill.json passed (wrong passphrase rejected,
+authenticated v2 + adversarial tamper/truncation/wrong-key/missing-file cases, strict legacy refusal, non-destructive
+legacy migration, interrupted-restore rollback, row/RLS/media consistency, no plaintext in backup directory);
+restore drill executed 2026-12-26T03:20:40Z on live data rows organizations=2, users=1, farms=1, zones=2,
+readings=13900, conversations=0, messages=0, attachments=0, audit_logs=1009; media 53 files/258048 bytes;
+55 RLS tables/70 policies. browser_audit.txt 6/6 runs, 132 routes, 0 errors/overflow/unnamed controls;
+mobile_flutter.txt 27 tests passed + analyze no issues. Live DB volumes preserved (pgdata/mqttdata/media/quarantine/clamavdata).
 
---- runtime exposure and container identity ---
-backend container: uid=10001(trustfarm) gid=10001(trustfarm)
-web container: uid=101(nginx) gid=101(nginx); master/workers run as nginx
-published ports:
-  backend 8000/tcp -> 127.0.0.1:8000
-  web 8080/tcp -> 127.0.0.1:3000 (container runs non-root nginx on 8080)
-  ai_service 8001/tcp -> 127.0.0.1:8001
-  db 5432/tcp -> 127.0.0.1:5432
-  mqtt 1883/tcp -> 127.0.0.1:1883
-  clamav: no published host port (private Compose network only)
-Compose status: ai_service, backend, clamav, db, mqtt, web all running/healthy.
-Git hygiene: .env ignored and untracked; 0 tracked key/cert-like files (.pem/.key/.p12/.pfx/.jks/.keystore/.crt).
-
---- remaining gaps / not executed ---
-- No independent penetration test or authenticated DAST run.
-- Trivy image findings above require base-image refresh/digest pinning and a rebuild cadence; third-party
-  ClamAV/Mosquitto/PostgreSQL images are upstream responsibilities but should be pinned and monitored.
-- Trivy config did not evaluate docker-compose.yml; compose settings were reviewed manually.
-- gitleaks allowlist is intentionally narrow for two historical documentation false positives.
-- No CI enforcement yet; scans were executed manually and evidence is committed here.
+--- explicit limitations / not executed ---
+- No independent penetration test, authenticated DAST or third-party code audit was performed.
+- .github/workflows/security.yml has not executed on GitHub Actions from this environment; it is syntax-validated
+  and its security gate script was executed locally against final images. CI needs GitHub-side validation on push.
+- Trivy DB snapshot is 2026-12-24; re-run CI/security_gate.sh with a fresh DB before release to catch advisories
+  published after that snapshot. Base-image OS CVEs remain and block production readiness as documented.
+- Physical device/assistive-technology/real remote TURN/SFU call tests, live push/Gemini provider delivery, offsite
+  backup/WAL/PITR and owner decisions TF-DEC-01–TF-DEC-41 remain open (see docs/TRUSTFARM_NEXT_PHASE.md Part VIII).

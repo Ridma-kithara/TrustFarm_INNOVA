@@ -1,12 +1,15 @@
 TrustFarm INNOVA — smoke_test.py, two consecutive fresh runs
-Date (UTC): 2026-12-25
+Date (UTC): 2026-12-26
 Command: python3 tests/smoke_test.py (run 1, then run 2 against the final local Compose stack)
 ============================================================
 --- RUN 1 ---
 TrustFarm end-to-end smoke test
 PASS  backend /health responds
+PASS  backend /ready responds
 PASS  AI service /health responds
 PASS  web entrypoint responds
+PASS  backend readiness checks all pass
+PASS  backend metrics expose pool/push/mqtt/ws/quarantine state without secrets
 PASS  AI models are loaded
 PASS  unauthenticated API access is rejected
 PASS  invalid credentials are rejected
@@ -33,12 +36,16 @@ PASS  fresh database contains all 8 schema tables
 PASS  all 4 telemetry indexes exist
 PASS  web serves the application shell
 
-ALL 28 CHECKS PASSED
+ALL 31 CHECKS PASSED
+
 --- RUN 2 ---
 TrustFarm end-to-end smoke test
 PASS  backend /health responds
+PASS  backend /ready responds
 PASS  AI service /health responds
 PASS  web entrypoint responds
+PASS  backend readiness checks all pass
+PASS  backend metrics expose pool/push/mqtt/ws/quarantine state without secrets
 PASS  AI models are loaded
 PASS  unauthenticated API access is rejected
 PASS  invalid credentials are rejected
@@ -65,4 +72,4 @@ PASS  fresh database contains all 8 schema tables
 PASS  all 4 telemetry indexes exist
 PASS  web serves the application shell
 
-ALL 28 CHECKS PASSED
+ALL 31 CHECKS PASSED

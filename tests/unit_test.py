@@ -19,8 +19,8 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from app import assistant, push, telemetry
-from app.config import Settings
+from app import assistant, mqtt_client, push, realtime, runtime_metrics, security_scan, telemetry
+from app.config import Settings, settings
 from app.models import Notification
 from app.pipeline import TelemetryError, validate_measurements
 
@@ -677,6 +677,256 @@ class PushPreferenceAndPayloadTests(unittest.TestCase):
         self.assertEqual(push.infer_severity("alert", "Critical pump failure", None), "warning")
         self.assertIsNone(push._clean_error(None))
         self.assertNotIn("supersecret", push._clean_error("Authorization: Bearer supersecret\nboom") or "")
+
+
+
+class ObservabilityAndScannerReliabilityTests(unittest.TestCase):
+    def setUp(self):
+        security_scan.clear_status_cache()
+
+    def tearDown(self):
+        security_scan.clear_status_cache()
+
+    def test_disk_status_capacity_and_thresholds(self):
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix="tf-obs-") as tmp:
+            ok = security_scan.disk_status(tmp, min_free_bytes=1024)
+            self.assertTrue(ok["ok"], ok)
+            self.assertTrue(ok["exists"] and ok["writable"])
+            self.assertGreater(ok["free_bytes"], 1024)
+            creatable = security_scan.disk_status(os.path.join(tmp, "missing", "nested"), 0)
+            self.assertFalse(creatable["exists"])
+            self.assertTrue(creatable["writable"])
+            huge = security_scan.disk_status(tmp, min_free_bytes=10 ** 18)
+            self.assertFalse(huge["ok"])
+            self.assertEqual(huge["detail"], "free_space_below_threshold")
+            with mock.patch.object(security_scan.shutil, "disk_usage", side_effect=OSError("x")):
+                failed = security_scan.disk_status(tmp, 0)
+            self.assertFalse(failed["ok"])
+            self.assertTrue(str(failed["detail"]).startswith("statvfs_failed:"))
+
+    def test_clamav_signature_freshness_cache_and_disabled_behavior(self):
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix="tf-clam-") as tmp:
+            with mock.patch.object(settings, "clamav_db_dir", tmp), \
+                    mock.patch.object(settings, "clamav_enabled", True), \
+                    mock.patch.object(settings, "clamav_signature_check_enabled", True), \
+                    mock.patch.object(settings, "clamav_signature_max_age_hours", 72.0):
+                security_scan.clear_status_cache()
+                missing = security_scan.signature_status()
+                self.assertFalse(missing["ok"] and missing["available"])
+                self.assertEqual(missing["detail"], "signatures_missing")
+                db = os.path.join(tmp, "daily.cld")
+                with open(db, "wb") as fh:
+                    fh.write(b"signature database")
+                security_scan.clear_status_cache()
+                fresh = security_scan.signature_status()
+                self.assertTrue(fresh["ok"], fresh)
+                self.assertTrue(fresh["available"] and not fresh["stale"])
+                self.assertEqual(fresh["database"], "daily.cld")
+                old = time.time() - 100 * 3600
+                os.utime(db, (old, old))
+                security_scan.clear_status_cache()
+                stale = security_scan.signature_status()
+                self.assertFalse(stale["ok"])
+                self.assertTrue(stale["stale"])
+                self.assertEqual(stale["detail"], "signatures_stale")
+                with mock.patch.object(settings, "clamav_enabled", False):
+                    security_scan.clear_status_cache()
+                    disabled = security_scan.signature_status()
+                    self.assertTrue(disabled["ok"])
+                    self.assertTrue(disabled["stale"])
+                with mock.patch.object(settings, "clamav_signature_check_enabled", False):
+                    security_scan.clear_status_cache()
+                    off = security_scan.signature_status()
+                    self.assertTrue(off["ok"])
+                    self.assertEqual(off["detail"], "check_disabled")
+
+    def test_quarantine_status_and_fail_closed_capacity(self):
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix="tf-quar-") as tmp:
+            qdir = os.path.join(tmp, "quarantine")
+            os.makedirs(qdir, mode=0o700)
+            os.chmod(qdir, 0o700)
+            with mock.patch.object(settings, "quarantine_dir", qdir), \
+                    mock.patch.object(settings, "quarantine_min_free_mb", 0), \
+                    mock.patch.object(settings, "quarantine_max_bytes", 64):
+                security_scan.clear_status_cache()
+                empty = security_scan.quarantine_status()
+                self.assertTrue(empty["ok"], empty)
+                self.assertEqual(empty["files"], 0)
+                key = security_scan.quarantine_bytes(b"infected-bytes")
+                self.assertTrue(key.endswith(".quarantine"))
+                stored = os.path.join(qdir, key)
+                self.assertTrue(os.path.isfile(stored))
+                self.assertEqual(os.stat(qdir).st_mode & 0o777, 0o700)
+                self.assertEqual(os.stat(stored).st_mode & 0o777, 0o600)
+                security_scan.clear_status_cache()
+                status = security_scan.quarantine_status()
+                self.assertTrue(status["ok"], status)
+                self.assertEqual(status["files"], 1)
+                self.assertEqual(status["bytes"], len(b"infected-bytes"))
+                with self.assertRaises(security_scan.QuarantineError) as ctx:
+                    security_scan.quarantine_bytes(b"x" * 80)
+                self.assertIn("capacity_exceeded", str(ctx.exception))
+                with mock.patch.object(settings, "quarantine_min_free_mb", 10 ** 9):
+                    with self.assertRaises(security_scan.QuarantineError) as ctx:
+                        security_scan.quarantine_bytes(b"x")
+                self.assertIn("free_space_below_threshold", str(ctx.exception))
+                with mock.patch.object(settings, "quarantine_max_bytes", 1):
+                    security_scan.clear_status_cache()
+                    over = security_scan.quarantine_status()
+                self.assertFalse(over["ok"])
+                self.assertEqual(over["detail"], "quarantine_capacity_exceeded")
+                with mock.patch.object(security_scan.shutil, "disk_usage", side_effect=OSError("x")):
+                    with self.assertRaises(security_scan.QuarantineError) as ctx:
+                        security_scan.quarantine_bytes(b"x")
+                    self.assertIn("statvfs_failed", str(ctx.exception))
+
+    def test_push_worker_runtime_status_error_and_staleness(self):
+        old_runtime = dict(push._runtime)
+        old_task = push._worker_task
+        old_started = push._worker_started_at
+        try:
+            with mock.patch.object(settings, "push_worker_enabled", True), \
+                    mock.patch.object(settings, "push_worker_interval_seconds", 5), \
+                    mock.patch.object(settings, "push_worker_max_staleness_seconds", 60):
+                push._runtime.clear()
+                push._runtime.update({
+                    "last_run_at": None, "last_success_at": None, "last_error": None,
+                    "last_error_at": None, "consecutive_errors": 0, "ticks_total": 0,
+                    "last_duration_ms": None, "last_counts": {},
+                })
+                push._worker_started_at = None
+                push._worker_task = SimpleNamespace(done=lambda: False)
+                push._record_tick_success({"sent": 2}, 14.25)
+                status = push.runtime_status()
+                self.assertTrue(status["worker_healthy"], status)
+                self.assertTrue(status["worker_running"])
+                self.assertFalse(status["stale"])
+                self.assertEqual(status["consecutive_errors"], 0)
+                self.assertEqual(status["runtime"]["ticks_total"], 1)
+                self.assertEqual(status["runtime"]["last_counts"], {"sent": 2})
+                push._record_tick_error("RuntimeError")
+                push._record_tick_error("TimeoutError")
+                status2 = push.runtime_status()
+                self.assertTrue(status2["worker_healthy"], status2)
+                self.assertEqual(status2["consecutive_errors"], 2)
+                push._record_tick_error("TimeoutError")
+                status3 = push.runtime_status()
+                self.assertFalse(status3["worker_healthy"])
+                self.assertEqual(status3["runtime"]["last_error"], "TimeoutError")
+                self.assertEqual(status3["runtime"]["ticks_total"], 4)
+                push._runtime["last_success_at"] = "2000-01-01T00:00:00+00:00"
+                stale = push.runtime_status()
+                self.assertTrue(stale["stale"])
+                self.assertFalse(stale["worker_healthy"])
+                with mock.patch.object(settings, "push_worker_enabled", False):
+                    disabled = push.runtime_status()
+                self.assertTrue(disabled["worker_healthy"])
+                self.assertFalse(disabled["stale"])
+        finally:
+            push._runtime.clear()
+            push._runtime.update(old_runtime)
+            push._worker_task = old_task
+            push._worker_started_at = old_started
+
+    def test_mqtt_runtime_counters_and_reconnect_state(self):
+        old_state = dict(mqtt_client._state)
+        while True:
+            try:
+                mqtt_client._queue.get_nowait()
+                mqtt_client._queue.task_done()
+            except Exception:
+                break
+
+        class FakeClient:
+            def __init__(self):
+                self.subscribed = []
+            def subscribe(self, topic, qos=1):
+                self.subscribed.append((topic, qos))
+                return (0, 1)
+
+        class FakeReason:
+            def __init__(self, value):
+                self.value = value
+
+        class FakeMessage:
+            topic = "trustfarm/zone/1/telemetry"
+            payload = b'{"soil1": 42}'
+
+        try:
+            with mock.patch.object(settings, "mqtt_enabled", True):
+                mqtt_client._state.clear()
+                mqtt_client._state.update(old_state)
+                mqtt_client._state.update(connected=False, connect_count=0, reconnect_count=0,
+                                         disconnect_count=0, messages_received=0, dropped_count=0,
+                                         last_message_at=None)
+                client = FakeClient()
+                mqtt_client._on_connect(client, None, None, FakeReason(0))
+                self.assertEqual(mqtt_client._state["connect_count"], 1)
+                self.assertEqual(mqtt_client._state["reconnect_count"], 0)
+                self.assertTrue(client.subscribed)
+                mqtt_client._on_disconnect(client, None, None, FakeReason(0))
+                self.assertFalse(mqtt_client._state["connected"])
+                self.assertEqual(mqtt_client._state["disconnect_count"], 1)
+                mqtt_client._on_connect(client, None, None, FakeReason(0))
+                self.assertEqual(mqtt_client._state["connect_count"], 2)
+                self.assertEqual(mqtt_client._state["reconnect_count"], 1)
+                mqtt_client._on_message(client, None, FakeMessage())
+                status = mqtt_client.runtime_status()
+                self.assertTrue(status["connected"])
+                self.assertEqual(status["messages_received"], 1)
+                self.assertEqual(status["queue_depth"], 1)
+                self.assertEqual(status["queue_capacity"], 2000)
+                self.assertIsNotNone(status["last_message_age_seconds"])
+                mqtt_client._on_disconnect(client, None, None, FakeReason(7))
+                self.assertIn("disconnected", mqtt_client._state["last_error"])
+                mqtt_client._on_connect(client, None, None, FakeReason(5))
+                self.assertIn("connect_failed", mqtt_client._state["last_error"])
+        finally:
+            with mqtt_client._state_lock:
+                mqtt_client._state.clear()
+                mqtt_client._state.update(old_state)
+            while True:
+                try:
+                    mqtt_client._queue.get_nowait()
+                    mqtt_client._queue.task_done()
+                except Exception:
+                    break
+
+    def test_realtime_connection_count_and_hub_stats(self):
+        hub = realtime.ChatHub()
+        ws1, ws2, ws3 = object(), object(), object()
+        c1 = realtime.Connection(websocket=ws1, user_id=10, org_id=1)
+        c2 = realtime.Connection(websocket=ws2, user_id=10, org_id=1)
+        c3 = realtime.Connection(websocket=ws3, user_id=11, org_id=2)
+        self.assertTrue(hub.register(c1))
+        self.assertFalse(hub.register(c2))
+        self.assertTrue(hub.register(c3))
+        self.assertEqual(hub.connection_count(org_id=1, user_id=10), 2)
+        self.assertEqual(hub.connection_count(org_id=2), 1)
+        self.assertEqual(hub.stats(), {"connections": 3, "online_users": 2, "orgs": 2})
+        hub.unregister(ws1)
+        self.assertEqual(hub.stats(), {"connections": 2, "online_users": 2, "orgs": 2})
+        hub.unregister(ws2)
+        self.assertEqual(hub.stats(), {"connections": 1, "online_users": 1, "orgs": 1})
+
+    def test_runtime_metrics_memory_status_shape(self):
+        mem = runtime_metrics.memory_status()
+        for key in ("process_rss_bytes", "host_total_bytes", "host_available_bytes",
+                    "cgroup_usage_bytes", "cgroup_limit_bytes", "open_fds"):
+            self.assertIn(key, mem)
+        self.assertTrue(mem["process_rss_bytes"] is None or mem["process_rss_bytes"] > 0)
+        self.assertTrue(mem["open_fds"] is None or mem["open_fds"] >= 1)
+
+    def test_pool_stats_shape_without_checkout(self):
+        from app import db as app_db
+        stats = app_db.pool_stats()
+        self.assertIn("pool_class", stats)
+        for key in ("checked_out", "checked_in", "overflow", "size"):
+            self.assertIn(key, stats)
+            self.assertTrue(stats[key] is None or isinstance(stats[key], int))
 
 
 if __name__ == "__main__":

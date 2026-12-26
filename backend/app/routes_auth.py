@@ -431,7 +431,7 @@ def accept_invitation(body: dict, request: Request, db: Session = Depends(get_db
     if inv.role not in CUSTOMER_ROLES:
         raise HTTPException(400, "Invalid invitation role")
     org = db.get(Organization, inv.org_id)
-    if not org or org.status in ("suspended", "closed"):
+    if not org or org.status in ("suspended", "closing", "closed"):
         raise HTTPException(403, "Organisation is not active")
     email = inv.email.lower().strip()
     user = db.scalar(select(User).where(User.email == email))

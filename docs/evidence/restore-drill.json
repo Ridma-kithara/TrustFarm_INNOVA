@@ -1,32 +1,38 @@
 {
   "status": "passed",
-  "executed_at_utc": "20261225T020842Z",
-  "environment": "disposable local postgres:16 container + temporary media directory (no live volume touched)",
+  "executed_at_utc": "20261226T032040Z",
+  "environment": "disposable local postgres container + temporary media directories (no live volume touched)",
+  "backup_format": "v2 TFBK2 encrypt-then-MAC (AES-256-CBC + independent HMAC-SHA256; encrypted manifest)",
   "backup_manifest": {
     "project": "TrustFarm INNOVA",
-    "created_at_utc": "20261225T020843Z",
-    "git_commit": "e22e0cd",
+    "created_at_utc": "20261226T032041Z",
+    "git_commit": "5849d9d",
     "format": "pg_dump custom + gzip media tar",
+    "format_version": 2,
     "encrypted": true,
     "encryption": {
+      "envelope": "TFBK2",
       "algorithm": "AES-256-CBC",
       "kdf": "PBKDF2-HMAC-SHA256",
-      "iterations": 200000,
+      "iterations": 600000,
+      "mac": "HMAC-SHA256",
+      "encrypt_then_mac": true,
+      "manifest_encrypted": true,
       "openssl_salt": true
     },
     "database": {
       "file": "db.dump.enc",
-      "bytes": 1744896,
-      "sha256": "3f0a35960bcf245c3498a8fb96796520d3f2ccb404f1aa6a37e93f75beac6758",
-      "plaintext_sha256": "281fa78a06e0b3f28aa6a0782ded5aac36f369c1b7c7dd5de1fa1b8150b7cd22",
-      "plaintext_bytes": 1744869
+      "bytes": 1748211,
+      "sha256": "f5ff89877e827577aa777ea2caa857d18c9b1b64b9ecb17dcb52219d12f37db1",
+      "plaintext_sha256": "a0c457a75b3b607edcd75e10c7f01d65b5611d0a4fa5d501f957a9a7d5f24bdc",
+      "plaintext_bytes": 1747856
     },
     "media": {
       "file": "media.tar.gz.enc",
-      "bytes": 45392,
-      "sha256": "3dbb394ad88b626dc612a6868388dc8319ccb68cc42da9316c584780ec9b1d5a",
-      "plaintext_sha256": "811136efedd177fe2b4220c96c14b6b6a8f36c630dd6b72d42b6f122cb416de8",
-      "plaintext_bytes": 45361
+      "bytes": 45827,
+      "sha256": "804579fcc78cfe69fea3da64af2b7d41b53789002b04fe16d54bcf17eecab550",
+      "plaintext_sha256": "30151a98e0b705b2478f9468f61cb334dd4cabdbfb872b38c6b19d0f7efc2ce0",
+      "plaintext_bytes": 45472
     },
     "migrations": [
       "001_platform.sql",
@@ -41,25 +47,48 @@
     "offsite": "not_configured"
   },
   "backup_encrypted": true,
-  "encryption": {
-    "algorithm": "AES-256-CBC",
-    "kdf": "PBKDF2-HMAC-SHA256",
-    "iterations": 200000,
-    "openssl_salt": true
-  },
-  "checks_integrity_sha256_verified_before_decrypt": true,
+  "manifest_encrypted": true,
+  "backup_directory_contains_no_plaintext_payload_or_manifest": true,
+  "outer_sha256_verified_before_decrypt": true,
+  "envelope_mac_verified_before_decrypt": true,
   "wrong_passphrase_rejected_before_target_changes": true,
+  "adversarial_cases": {
+    "tampered_db_ciphertext_with_updated_outer_checksum_rejected": true,
+    "tampered_media_tag_with_updated_outer_checksum_rejected": true,
+    "tampered_encrypted_manifest_with_updated_outer_checksum_rejected": true,
+    "truncated_db_envelope_rejected": true,
+    "missing_media_envelope_rejected": true,
+    "modified_envelope_header_rejected": true,
+    "failed_attempts_left_database_and_media_untouched": true
+  },
+  "legacy_compatibility": {
+    "v1_encrypted_restore_succeeds_with_explicit_warning": true,
+    "v1_plaintext_restore_succeeds": true,
+    "strict_mode_refuses_legacy_before_target_changes": true,
+    "migration_creates_authenticated_v2_backup": true,
+    "migration_preserves_original_legacy_backup_byte_for_byte": true,
+    "migrated_legacy_encrypted_backup_restores": true,
+    "migrated_legacy_plaintext_backup_restores": true,
+    "legacy_plaintext_migration_verified": true
+  },
+  "interrupted_restore": {
+    "trigger": "database connection terminated while pg_restore transaction was blocked on a lock",
+    "restore_exit_nonzero": true,
+    "database_rolled_back_to_previous_state": true,
+    "media_target_untouched": true,
+    "no_staging_or_previous_directory_left": true
+  },
   "offsite_upload_during_drill": false,
   "passphrase_custody": "ephemeral random passphrase file in a 0700 temp dir; deleted after drill; never written into backup or evidence",
   "restored_database": {
     "row_counts": {
       "attachments": 0,
-      "audit_logs": 942,
+      "audit_logs": 1009,
       "conversations": 0,
       "farms": 1,
       "messages": 0,
       "organizations": 2,
-      "readings": 13898,
+      "readings": 13900,
       "users": 1,
       "zones": 2
     },
@@ -76,13 +105,15 @@
     ]
   },
   "restored_media": {
-    "files": 50,
-    "bytes": 245760
+    "files": 53,
+    "bytes": 258048,
+    "member_hashes_verified_against_archive": true
   },
   "source_and_restore_counts_match": true,
   "scope_notes": [
     "Logical encrypted pg_dump/pg_restore drill only; WAL archiving / point-in-time recovery is not configured.",
     "Off-host encrypted storage, scheduling and alerting are not configured in this environment; production RPO/RTO targets remain owner decisions (TF-DEC-37 etc.).",
-    "Offsite upload hook was explicitly disabled during the drill; no backup data left the host."
+    "Offsite upload hook was explicitly disabled during the drill; no backup data left the host.",
+    "Legacy v1 restore compatibility is retained with a warning because unkeyed SHA256SUMS provides no authenticated integrity; migrate with ops/migrate_backup.sh and enforce TRUSTFARM_STRICT_BACKUP_FORMAT=1 after migration."
   ]
 }

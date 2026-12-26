@@ -14,10 +14,13 @@ dosers or any physical equipment, and no actuation API or MQTT topic exists.
 
 > **Scope note:** Parts I–VI of `docs/TRUSTFARM_NEXT_PHASE.md` are preserved as the
 > historical audit/planning and earlier-delivery record. **Part VII** (25 December 2026)
-> records the follow-on delivery and truthful status of the remaining next-phase items
-> (push/ClamAV/TURN-SFU, encrypted backups, security scans, mobile parity, email/SMS,
-> billing, SSO/SCIM, API tokens/webhooks, offline sync, signed OTA, tenant restore,
-> weather, tariff/M&V, BYOK, M40–M46). Current evidence is under
+> records the follow-on delivery (push/ClamAV/TURN-SFU, encrypted backups, security scans,
+> mobile parity, email/SMS, billing, SSO/SCIM, API tokens/webhooks, offline sync, signed
+> OTA, tenant restore, weather, tariff/M&V, BYOK, M40–M46). **Part VIII** (26 December
+> 2026) is the authoritative independent final security/reliability audit record
+> (authenticated backup v2 + migration, healthchecks/observability, lifecycle revocation,
+> CI security gate + expiring narrow exceptions, residual CVEs and blockers) and
+> supersedes Part VII where counts/status differ. Current evidence is under
 > [`docs/evidence/`](docs/evidence/) and operational procedures in
 > [`docs/OPERATIONS_RUNBOOK.md`](docs/OPERATIONS_RUNBOOK.md).
 
@@ -49,11 +52,12 @@ web (React 18 + TypeScript + Vite + Three.js, served by non-root nginx on :3000)
 | `mobile/` | Flutter field client: 3D twin, telemetry/analytics, chat groups/replies/edits/reactions/star/pin and call lifecycle/history, AGRO threads/messages, alerts, notifications inbox, tasks/work orders, notification prefs + push device registry (manual provider token), Dark/Light/System theme + EN/Sinhala + Liquid Glass (see `mobile/README.md`) |
 | `firmware/esp32/` | ESP32 field-node source for the `tf/v1` device protocol; compiled with PlatformIO, not flashed/HIL-tested (see `firmware/esp32/README.md`) |
 | `mosquitto/` | Hardened broker config, Dynamic Security bootstrap and optional TLS fragment directory (`conf.d/`, no certs committed) |
-| `ops/` | Logical backup with optional AES-256 encryption (`backup.sh`), guarded verified restore (`restore.sh`), disposable encrypted restore drill (`restore_drill.sh`) and clean-database migration check (`clean_db_check.sh`) |
+| `ops/` | Authenticated logical backup (`backup.sh` + `backup_crypto.py` TFBK2 AES-256-CBC + independent HMAC-SHA256, encrypted manifest), guarded verified restore (`restore.sh`), non-destructive legacy migration (`migrate_backup.sh`), disposable authenticated restore drill (`restore_drill.sh`), backup/readiness/disk healthchecks (`backup_healthcheck.py`, `healthcheck.sh`), clean-database migration check (`clean_db_check.sh`), authorized security gate (`security_gate.py`, `security_gate.sh`, expiring `security_exceptions.json`) and pinned/flattened base images (`ops/images/`) |
 | `tools/` | Simulator supporting both provisioned per-device mode and the demo-profile legacy bridge |
-| `tests/` | Unit, integration, communication, IoT/MQTT, smoke, WebSocket probe, push probe and load tests |
+| `tests/` | Unit, integration, communication, IoT/MQTT, smoke, WebSocket probe, push probe, load, backup crypto/healthcheck and security-gate tests |
 | `db/init.sql` | Legacy bootstrap schema and demo farm/zones for first container start; backend migrations extend and harden it |
-| `docs/` | Authoritative specification (Parts I–VI historical, Part VII addendum), operations runbook and verification evidence |
+| `docs/` | Authoritative specification (Parts I–VI historical, Parts VII–VIII addenda), operations runbook and verification evidence |
+| `.github/workflows/security.yml` | CI security/regression gate: policy/backup/healthcheck/gate tests, Gitleaks directory + full-history scan, Trivy/Bandit/Semgrep/pip-audit/npm audit via a narrow expiring exception register, and Compose integration/migration/restore-drill job |
 
 ## Quick start (Docker)
 
@@ -76,6 +80,15 @@ curl -s http://localhost:8000/ready
 
 - Web workspace: <http://localhost:3000> — sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
 - API docs (when `ENABLE_DOCS=true`): <http://localhost:8000/docs>.
+- Fresh image builds use pinned base-image digests and flattened single-layer runtime
+  filesystems (DB/Mosquitto/ClamAV wrappers under `ops/images/`, backend/migrate uid 10001,
+  ai_service uid 10002, nginx non-root uid 101, tools uid 10001). Locally built images are
+  reused; existing `trustfarm_innova2026-*` volumes are preserved on upgrade.
+- `ai_service/models/*.joblib` is git-ignored and not committed. In a fresh checkout (or
+  CI) train synthetic models before starting the stack:
+  `docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/ai_service/models:/app/models" trustfarm_innova2026-ai_service:latest python /app/train.py`
+  (see `ai_service/README.md` / `README.md`). Without model files, `ai_service` `/health`
+  fails and backend cannot start.
 - The seeded administrator is a member of the `platform` organisation (`platform_owner`)
   and the `demo-farm` customer organisation (`owner`). Login defaults to the customer
   workspace; use the workspace switcher in the top bar to move to the platform workspace.
@@ -85,7 +98,12 @@ curl -s http://localhost:8000/ready
   legacy data, apply RLS/`FORCE ROW LEVEL SECURITY` and create the least-privilege runtime
   role `tf_app` (`NOSUPERUSER`, `NOBYPASSRLS`). The API then runs with `DATABASE_URL` as
   `tf_app`, so PostgreSQL RLS and server-side policies both enforce tenant isolation.
-- `/ready` reports database, MQTT broker, malware scanner and push worker checks.
+- `/health` is liveness; `/ready` reports database, MQTT broker/client, ClamAV
+  reachability + signature freshness, quarantine/media disk capacity and push worker
+  running/staleness; `/metrics` exposes request/error/latency, DB pool, push worker, MQTT,
+  WebSocket and storage/scanner gauges without secrets or tenant identifiers.
+  `ops/healthcheck.sh` and `ops/backup_healthcheck.py` provide cron/monitoring checks
+  (readiness + backup freshness/integrity/authentication + disk thresholds).
 - Existing Docker volumes (`trustfarm_innova2026_pgdata`, `trustfarm_innova2026_mqttdata`,
   `trustfarm_innova2026_media`, `trustfarm_innova2026_quarantine`,
   `trustfarm_innova2026_clamavdata`) are reused; do not delete volumes or reset the
@@ -149,10 +167,26 @@ in production.
 - Invitations with single-use hashed tokens and explicit role/farm scope; last-owner
   protection; password reset tokens stored hashed with session revocation (email delivery
   is an external dependency; tokens are never returned by the API).
-- Container hardening: backend/migrate run as non-root uid `10001`, web nginx runs as
-  non-root user `nginx` (uid 101) on port 8080 and is published only on `127.0.0.1:3000`,
-  simulator runs as non-root uid `10001`, ClamAV has no host port. Dependencies were
-  upgraded and scanned (see `docs/evidence/security_scan.txt`).
+- Container hardening: final images are flattened single-layer filesystems built from
+  pinned base digests with runtime pip removed; backend/migrate/tools run as non-root uid
+  `10001`, ai_service as uid `10002`, web nginx runs as non-root user `nginx` (uid 101) on
+  port 8080 published only on `127.0.0.1:3000`, ClamAV has no host port, and the DB image
+  replaces the vulnerable gosu binary with a `setpriv` privilege-drop wrapper. Security
+  scans are enforced by `ops/security_gate.sh` against narrow expiring exceptions
+  (see `docs/evidence/security_scan.txt`).
+- Multi-tenant lifecycle revocation: suspending/revoking a member or removing them revokes
+  sessions and wipes push device token/encryption material; org suspension/closure request
+  revokes sessions, service grants and push devices and cancels queued push deliveries;
+  closing orgs refuse new invitations/acceptance; complete closure revokes remaining
+  grants/push devices. All lifecycle actions are audited; data/audit retention policy and
+  tenant-granular restore/erasure remain open owner decisions (no retention policy is
+  invented).
+- Runtime observability/monitoring: `/ready` reports database, MQTT broker/client, ClamAV
+  reachability + signature freshness, quarantine/media capacity and push worker
+  running/staleness; `/metrics` exposes request/error/latency, DB pool, push worker, MQTT,
+  WebSocket and storage/scanner gauges without secrets/tenant identifiers;
+  `ops/healthcheck.sh` and `ops/backup_healthcheck.py` support monitored cron checks. No
+  external Prometheus/Grafana/SIEM/paging integration is deployed yet.
 
 ### IoT and telemetry
 
@@ -231,7 +265,11 @@ headers; backend sets matching defensive headers.
   (`clean`, `quarantined`, `error`, `unscanned`) and engine metadata are exposed to
   participants; if the scanner is explicitly disabled, files are marked `unscanned` and
   the UI states they have not been malware-scanned. Unscanned files are never treated as
-  clean.
+  clean. Signature status/freshness (`CLAMAV_SIGNATURE_MAX_AGE_HOURS`, default 72 h) and
+  quarantine capacity/free-space limits (`QUARANTINE_MIN_FREE_MB`,
+  `QUARANTINE_MAX_BYTES`) are exposed on `/ready`/`/metrics`; malware detected when
+  quarantine storage is unavailable/over capacity fails closed with HTTP 503 and an audit
+  event instead of silently dropping or storing the file.
 - Real-time WebSocket `/ws/chat` (bearer token + organisation in first auth frame; invalid
   auth closes socket) with presence, typing indicators, live message delivery and call
   signalling. PostgreSQL RLS + participant/farm permission checks enforced on every REST
@@ -251,8 +289,11 @@ headers; backend sets matching defensive headers.
   `web`, `android` and `ios`. Device tokens are stored hashed (raw tokens never returned
   or logged), can be refreshed/reassigned/revoked, and are capped per user
   (`PUSH_MAX_DEVICES_PER_USER`). A background worker deduplicates deliveries, applies
-  retry/backoff (`PUSH_MAX_ATTEMPTS`, `PUSH_RETRY_BASE_SECONDS`), prunes invalid tokens and
-  records `not_configured` when a provider has no credentials. Delivery paths implemented:
+  retry/backoff (`PUSH_MAX_ATTEMPTS`, `PUSH_RETRY_BASE_SECONDS`), prunes invalid tokens,
+  records worker liveness/staleness/error counters for `/ready`/`/metrics`, and records
+  `not_configured` when a provider has no credentials. Suspending/revoking members or
+  suspending/closing organisations cancels queued deliveries with explicit reasons and
+  wipes/revokes device token material immediately. Delivery paths implemented:
   **Web Push** (RFC 8291 `aes128gcm` via `cryptography` + VAPID JWT via `httpx`),
   **FCM HTTP v1** (service-account JWT/OAuth) and **APNs token auth** (`.p8` JWT). Push
   previews are sanitised and chat push payloads never include message text. Providers stay
@@ -310,104 +351,150 @@ headers; backend sets matching defensive headers.
 ### Operations tooling
 
 - `ops/backup.sh` takes a logical backup (`pg_dump` custom format + gzipped media archive)
-  with SHA-256 checksums and manifest. When `TRUSTFARM_BACKUP_PASSPHRASE_FILE` (preferred)
-  or `TRUSTFARM_BACKUP_PASSPHRASE` is configured (minimum 16 characters), payload files are
-  encrypted with OpenSSL AES-256-CBC + PBKDF2-HMAC-SHA256 (200,000 iterations, random salt)
-  and plaintext staging data is removed; without a passphrase it warns and records
-  `encrypted=false`. Optional `TRUSTFARM_BACKUP_RETENTION_DAYS` prunes old local backup
-  directories, and an opt-in `TRUSTFARM_BACKUP_OFFSITE_CMD` hook is available but **not
-  configured/executed** (no network upload by default; offsite state is recorded in the
-  manifest).
-- `ops/restore.sh` verifies `SHA256SUMS` before touching the target, decrypts only into a
-  private temporary directory when needed, validates plaintext hashes, targets an explicit
-  PostgreSQL container, refuses the live Compose database unless `ALLOW_LIVE_RESTORE=1`,
-  restores in one transaction and checks RLS/policies.
-- `ops/restore_drill.sh` rehearses an encrypted backup + restore into a disposable
-  `postgres:16` container, rejects a wrong passphrase before target changes, verifies
-  row counts/RLS/policies/migrations/media and writes evidence. Latest drill (25 Dec 2026)
-  passed: encrypted backup `true`, wrong passphrase rejected, 55 RLS-enabled tables, 70
-  policies, migrations `001`–`007`, matching source/restored row counts, media 50 files /
-  245,760 bytes, offsite `not_configured`. See
-  [`docs/OPERATIONS_RUNBOOK.md`](docs/OPERATIONS_RUNBOOK.md) and
-  `docs/evidence/restore-drill.json`. WAL/PITR, off-host storage/destination, encryption
-  key custody, scheduling and monitoring, and approved RPO/RTO remain open operational
-  hardening/owner decisions.
+  and writes an **authenticated v2 envelope** (`ops/backup_crypto.py`, TFBK2): magic +
+  canonical JSON header + OpenSSL salted AES-256-CBC ciphertext + independent
+  HMAC-SHA256 tag (encrypt-then-MAC, PBKDF2-HMAC-SHA256, 600,000 iterations default,
+  bounded 100k–2M, fresh random salt per file; domain-separated MAC key). The manifest is
+  also encrypted (`manifest.json.enc`); payload and manifest files are written atomically
+  with `0600` and plaintext staging is removed. The HMAC is verified in constant time
+  **before** decryption so wrong passphrases or tampered/truncated files fail closed. Set
+  `TRUSTFARM_BACKUP_PASSPHRASE_FILE` (preferred, mode `0600`, min 16 chars) or
+  `TRUSTFARM_BACKUP_PASSPHRASE`; without one the script warns and writes legacy plaintext
+  (`encrypted=false`), or refuses when `TRUSTFARM_BACKUP_REQUIRE_ENCRYPTION=1`. Optional
+  `TRUSTFARM_BACKUP_RETENTION_DAYS` prunes old local backup directories, and an opt-in
+  `TRUSTFARM_BACKUP_OFFSITE_CMD` hook is available but **not configured/executed** (no
+  network upload by default).
+- Legacy v1 backups (plaintext manifest + unkeyed SHA-256 checksums, optionally bare
+  AES-256-CBC payloads) remain restorable with an explicit warning; `ops/migrate_backup.sh
+  <legacy-dir> <new-dir>` produces an authenticated v2 copy non-destructively (original
+  preserved byte-for-byte), and `TRUSTFARM_STRICT_BACKUP_FORMAT=1` refuses legacy backups
+  before any target change.
+- `ops/restore.sh` verifies outer `SHA256SUMS`, authenticates the encrypted manifest and
+  both envelopes (constant-time HMAC) before target changes, decrypts only into a private
+  temporary directory, validates plaintext hashes/sizes, targets an explicit PostgreSQL
+  container, refuses the live Compose database unless `ALLOW_LIVE_RESTORE=1`, restores in a
+  single transaction, stages media extraction separately and checks RLS/policies. A failed
+  or interrupted restore rolls back the DB and leaves media untouched.
+- `ops/restore_drill.sh` rehearses an authenticated encrypted v2 backup + restore into a
+  disposable `postgres:16` container: wrong-passphrase rejection before target changes,
+  7 adversarial tamper/truncation/missing-file/header cases, legacy compatibility + strict
+  refusal + non-destructive migration, interrupted-restore rollback, row/RLS/policy/
+  migration/media hash comparison. Latest drill (2026-12-26T03:20:40Z) **passed**: 55
+  RLS-enabled tables, 70 policies, migrations `001`–`007`, matching source/restored counts
+  (organisations 2, users 1, farms 1, zones 2, readings 13,900, audit_logs 1,009;
+  conversations/messages/attachments 0 at drill time), media 53 files / 258,048 bytes,
+  offsite disabled. See [`docs/OPERATIONS_RUNBOOK.md`](docs/OPERATIONS_RUNBOOK.md) and
+  `docs/evidence/restore-drill.json`.
+- `ops/backup_healthcheck.py` verifies backup freshness (default 24 h), private
+  permissions, `SHA256SUMS`, manifest/encryption schema and authenticated v2 integrity
+  (`--require-encryption`, `--require-auth-key`, `--deep`, `--fail-on-warning`, `--json`);
+  legacy backups are reported unauthenticated. `ops/healthcheck.sh` combines `/ready`,
+  backup health and disk threshold checks for cron/monitoring (exit 0/1/2, no secrets).
+- Authorized CI/security gate: `.github/workflows/security.yml` runs policy/backup/
+  healthcheck/gate tests, checksum-verified Gitleaks directory + full-history scans,
+  checksum-verified Trivy/Bandit/Semgrep/pip-audit/npm audit via `ops/security_gate.sh`,
+  and a Compose integration/migration/restore-drill job. `ops/security_gate.py` enforces
+  `ops/security_exceptions.json` (91 exact vulnerability/secret/misconfiguration/SAST
+  records, rationale + expiry **2027-03-31**; no broad suppressions). Latest local gate run
+  (2026-12-26): **PASS**, 0 violations, 306 applied exceptions; the workflow itself has
+  **not yet executed on GitHub Actions** from this environment (YAML/shell syntax-validated
+  and gate script executed locally).
+- **Remaining operational limits:** no WAL/PITR, off-host destination, key custody/KMS
+  policy, schedule, external monitoring/alerting/paging integration, or approved RPO/RTO.
+  Backup DR remains logical only and production readiness is blocked by residual CVEs and
+  open owner decisions.
 
 ## Verification and tests
 
-All results below were executed on 2026-12-25 against the final rebuilt Docker images
-(`trustfarm_innova2026-backend:latest`, `migrate`, `ai_service`, `web` with rebuilt
-non-root nginx, ClamAV private service and local PostgreSQL/Mosquitto stack). Raw evidence
-is committed under [`docs/evidence/`](docs/evidence/). Tests use disposable `qa-e2e-*`
-synthetic tenants/devices/zones and clean up afterwards; they never fault-inject seeded
-demo zones. Browser and mobile results are automated headless/widget tests, not physical
-devices.
+Fresh verification results below were executed on 2026-12-26 against the final built
+Docker images (`trustfarm_innova2026-backend:latest`, `migrate`, `ai_service`, `web`,
+`db`, `mqtt`, `clamav`, `tools` — pinned digests, flattened/non-root), the local
+PostgreSQL/Mosquitto/ClamAV Compose stack and disposable containers; load/firmware entries
+were unchanged from 2026-12-25. Raw evidence is committed under
+[`docs/evidence/`](docs/evidence/). Tests use disposable `qa-e2e-*` synthetic
+tenants/devices/zones and clean up afterwards; they never fault-inject seeded demo zones.
+Browser and mobile results are automated headless/widget tests, not physical devices.
 
 | Command / check | What it covers | Fresh result and evidence |
 |---|---|---|
-| `docker compose exec -T backend python - < tests/unit_test.py` | Payload/measurement validation, clock skew/ms timestamps, assistant guardrails/refusals, provider retry/timeout/empty handling, key not exposed, trust helpers, production secret validation, Web Push payload/padding/encryption/quiet-hours/categories/retry helpers | **33/33 OK** — `unit_test.txt` |
-| `python3 tests/platform_test.py` | Auth/sessions/refresh reuse/MFA/reset/lockout, RBAC + farm scope, direct RLS probes, farms/zones, alerts, tasks/work orders, legacy chat, reports/exports, notifications, org lifecycle/closure, assistant entitlement/quotas/fallback/SSE/isolation, audit | **38/38** — `platform_test.txt` |
-| `python3 tests/communication_test.py` | Minimised contacts, DM/group/farm conversations, message idempotency/replies/edits/receipts/reactions/star/pin/search/forward, attachment magic-byte validation + ClamAV clean scan + EICAR quarantine + access isolation + deletion, calls lifecycle/ICE, push registry/prefs/quiet hours/worker, WebSocket auth/presence/typing/live delivery/signalling, cross-tenant isolation + forced RLS | **7/7** — `communication_test.txt` |
-| `python3 tests/iot_test.py` | Device registry/provisioning/claim, per-device broker credentials/client-id pinning, ACL isolation with ephemeral scoped test publisher, payload validation, dedupe/sequence/clock skew, DLQ capture/replay, rotation/revocation, rate limit, legacy bridge, cross-tenant isolation | **18/18** — `iot_test.txt` |
-| `python3 tests/smoke_test.py` (run twice consecutively) | Health, legacy API auth/RBAC, HTTP + MQTT telemetry, Green→Red fault flag/paused advice/alert on isolated disposable QA probe zone, schema tables/indexes, web shell | **28/28 on both runs** — `smoke_test.txt` |
-| `K6_BIN="<custom tools>/k6/k6" python3 tests/load_test.py` | k6 read-path load (20 VUs peak, 60 s) + provisioned simulator MQTT telemetry against disposable QA tenant; thresholds are local guardrails only | **Passed** — `load_test.txt` |
-| `ops/clean_db_check.sh` | Empty disposable `postgres:16` + final migrate/backend image: migrations `001`–`007` from scratch, idempotent second run, schema/RLS/policies/role inspection, empty-context `tf_app` RLS probes, `/health`, `/ready`, admin login/memberships, empty fresh customer zones/tasks, push worker state | **Passed** — `clean_db_migration.txt` |
-| `ops/restore_drill.sh` | Encrypted logical backup (`pg_dump` + media tar + checksums + manifest) restored into disposable `postgres:16`; wrong-passphrase rejection, row-count comparison, RLS/policies/migrations, media extraction; never touches live volume | **Passed** — `restore-drill.json` |
-| `cd firmware/esp32 && pio run` | ESP32 clean compile for `esp32dev` with pinned dependencies (compile only) | **SUCCESS** — `firmware_compile.txt` |
-| `cd mobile && flutter analyze && flutter test` | Static analysis + unit/widget tests: API/models/session, 3D/dashboard, chat/AGRO models/API/widgets, chat groups/reactions/replies/edits/calls UI, alert ack/resolve, field ops tasks/work orders/notifications, push prefs/provider truth/revocation, theme/language persistence/palette | **No issues; 27 tests passed** — `mobile_flutter.txt` |
-| Playwright browser audit | Chromium, WebKit, Firefox × desktop 1440×900 + mobile 390×844: landing/login, 20 `/app` routes (22 routes/run, 132 total), theme/language selectors, Sinhala fonts/nav, cross-tab theme+lang sync, Settings notifications/push live UI, disposable QA chat flow (participants, reaction, reply+quote, call overlay/hangup) | **6/6 runs passed; 0 console/page/request/server errors, 0 horizontal overflow, 0 unnamed controls; 132 routes** — `browser_audit.txt` / `browser_audit_results.json` |
-| Security scan suite | Custom secret scan, gitleaks directory+full git history, trivy fs/image, bandit, semgrep p/security-audit, pip-audit, npm audit, live headers/ports/container identity | **No secrets; 0 lockfile/app dependency vulns; bandit 17 Low / 0 Med / 0 High; semgrep 1 triaged WARNING; trivy base-image findings documented** — `security_scan.txt` |
+| `python3 tests/backup_crypto_test.py` | TFBK2 seal/open round-trip, wrong passphrase, tampered ciphertext/header/tag, truncated envelope, iterations bounds, passphrase permissions, domain-separated MAC | **6/6 passed** |
+| `python3 tests/backup_healthcheck_test.py` | Freshness, private permissions, SHA256SUMS structure, manifest schema, legacy unauthenticated reporting, deep authenticated verification, strict flags | **7/7 passed** |
+| `python3 tests/healthcheck_cli_test.py` | `ops/healthcheck.sh` readiness/backup/disk/JSON/exit-code behavior | **6/6 passed** |
+| `python3 tests/security_gate_test.py` | Gate pass/fail policy: new Critical/High, secrets, SAST, dependency advisories, expired/malformed/empty exceptions, output redaction | **8/8 passed** |
+| `docker compose exec -T backend python - < tests/unit_test.py` | Payload/measurement validation, clock skew/timestamps, assistant guardrails/retries/fallback, push crypto/providers/quiet hours/retry, WebSocket/MQTT/DB pool/ClamAV freshness/quarantine capacity/disk/worker staleness observability | **41/41 OK** — `unit_test.txt` |
+| `python3 tests/platform_test.py` | Auth/sessions/refresh reuse/MFA/reset/lockout, RBAC + farm scope, direct RLS probes, farms/zones, alerts, tasks/work orders, reports/exports, notifications, assistant controls, org lifecycle/closure with session/service-grant/push-token revocation and delivery cancellation, member offboarding revocation | **39/39** — `platform_test.txt` |
+| `python3 tests/communication_test.py` | Minimised contacts, DM/group/farm conversations, message idempotency/replies/edits/receipts/reactions/star/pin/search/forward, attachment validation + ClamAV clean scan + EICAR quarantine + access isolation + deletion, calls lifecycle/ICE, push registry/prefs/worker, WebSocket auth/presence/typing/live delivery/signalling, cross-tenant isolation + forced RLS | **7/7** — `communication_test.txt` |
+| `python3 tests/iot_test.py` | Device registry/provisioning/claim, per-device broker credentials/client-id pinning, ACL isolation, payload validation, dedupe/sequence/clock skew, DLQ capture/replay, rotation/revocation, rate limit, legacy bridge, cross-tenant isolation | **18/18** — `iot_test.txt` |
+| `python3 tests/smoke_test.py` (run twice consecutively) | Health/ready/metrics (no secrets), legacy API auth/RBAC, HTTP + MQTT telemetry, Green→Red fault flag/paused advice/alert on isolated disposable QA probe zone, schema tables/indexes, web shell | **31/31 on both runs** — `smoke_test.txt` |
+| `K6_BIN="<custom tools>/k6/k6" python3 tests/load_test.py` | k6 read-path load (20 VUs peak, 60 s) + provisioned simulator MQTT telemetry against disposable QA tenant; local thresholds only (unchanged load scope, prior run) | **Passed** — `load_test.txt` |
+| `ops/clean_db_check.sh` | Empty disposable `postgres:16` + final migrate/backend image: migrations `001`–`007` from scratch, idempotent second run, schema/RLS/policies/role inspection, empty-context `tf_app` RLS probes, `/health`, `/ready`, admin login/memberships, empty fresh customer zones/tasks | **Passed 2026-12-26** — `clean_db_migration.txt` |
+| `ops/restore_drill.sh` | Authenticated TFBK2 v2 backup/restore into disposable `postgres:16`: wrong-passphrase + 7 tamper/truncation/missing/header cases, legacy compatibility/strict refusal/non-destructive migration, interrupted-restore rollback, row/RLS/policy/media verification; never touches live volume | **Passed 2026-12-26** — `restore-drill.json` |
+| `cd firmware/esp32 && pio run` | ESP32 clean compile for `esp32dev` with pinned dependencies (compile only; unchanged firmware, prior run) | **SUCCESS** — `firmware_compile.txt` |
+| `cd mobile && flutter analyze && flutter test` | Static analysis + unit/widget tests: API/models/session, 3D/dashboard, chat/AGRO, chat groups/reactions/replies/edits/calls UI, alert ack/resolve, field ops tasks/work orders/notifications, push prefs/provider truth/revocation, theme/language/palette | **No issues; 27 tests passed** — `mobile_flutter.txt` |
+| Playwright browser audit | Chromium, WebKit, Firefox × desktop 1440×900 + mobile 390×844: landing/login, 20 `/app` routes (132 routes total), theme/language sync, Sinhala fonts/nav, Settings notifications/push live UI, disposable QA chat flow (participants, reaction, reply+quote, call overlay/hangup) | **6/6 runs passed; 0 console/page/request/server errors, 0 horizontal overflow, 0 unnamed controls; 132 routes** — `browser_audit.txt` / `browser_audit_results.json` |
+| Security scan suite + CI gate | Custom secret scan, Gitleaks directory+full git history, Trivy image/fs/config, Bandit, Semgrep `p/security-audit`, pip-audit, npm audit, live headers/ports/users, `ops/security_gate.sh` against narrow expiring exceptions | **Gate PASS, 0 violations, 306 applied exceptions; 0 app-dependency vulns; 0 secrets; Bandit 20 Low / 0 Med / 0 High; 1 triaged SAST WARNING; residual base-image OS CVEs documented (1 Critical + High, 0 fixable)** — `security_scan.txt` |
 
-**Measured load test (latest local run, synthetic QA tenant):** 802 iterations, 5,614 HTTP
-requests, 93.54 req/s, `http_req_failed` 0%, checks 100%; HTTP duration avg 151.85 ms,
-median 170.58 ms, p90 239.92 ms, p95 261.36 ms, p99 306.52 ms, max 415.24 ms; endpoint p95
-farms 254.34 ms, status 294.52 ms, readings 264.21 ms; 65 telemetry readings ingested
-concurrently while the device stayed online; dead letters unchanged (1 → 1). The k6
-thresholds in `tests/load_test.js` are local smoke guardrails only; approved
-launch/workload budgets remain open owner decision D33, and all load data was synthetic
-(D34).
+**Measured load test (prior local run 2026-12-25, synthetic QA tenant; unchanged load
+scope):** 802 iterations, 5,614 HTTP requests, 93.54 req/s, `http_req_failed` 0%, checks
+100%; HTTP duration avg 151.85 ms, median 170.58 ms, p90 239.92 ms, p95 261.36 ms, p99
+306.52 ms, max 415.24 ms; endpoint p95 farms 254.34 ms, status 294.52 ms, readings
+264.21 ms; 65 telemetry readings ingested concurrently while the device stayed online;
+dead letters unchanged (1 → 1). The k6 thresholds in `tests/load_test.js` are local smoke
+guardrails only; approved launch/workload budgets remain open owner decision D33, and all
+load data was synthetic (D34).
 
-**Clean-database verification:** empty disposable PostgreSQL 16 + final backend image:
-migrations `001`–`007` applied on first run, second run `Applied: []`; **55 public tables,
-55 RLS-enabled, 54 FORCE RLS** (`schema_migrations` RLS-only), **70 policies**; organisations
-`demo-farm`, `platform`; `tf_app` flags `rolsuper=f`, `rolbypassrls=f`, `rolcreatedb=f`,
-`rolcreaterole=f`, `rolcanlogin=t`; empty-context `tf_app` queries returned 0 for
-organisations/users/farms/zones/conversations/messages/devices/push_devices/notifications/
-upload_quarantine/notification_deliveries; disposable backend `/health` 200, `/ready` 200,
-admin login 200 with both memberships, fresh customer `/zones` `[]` and field tasks `[]`.
-Disposable containers removed on exit; `CLEAN_DB_BACKEND_OK`.
+**Clean-database verification (fresh 2026-12-26T03:15:25Z):** empty disposable PostgreSQL 16
++ final backend image: migrations `001`–`007` applied on first run, second run
+`Applied: []`; **55 public tables, 55 RLS-enabled, 54 FORCE RLS** (`schema_migrations`
+RLS-only), **70 policies**; organisations `demo-farm`, `platform`; `tf_app` flags
+`rolsuper=f`, `rolbypassrls=f`, `rolcreatedb=f`, `rolcreaterole=f`, `rolcanlogin=t`;
+empty-context `tf_app` queries returned 0 for organisations/users/farms/zones/
+conversations/messages/devices/push_devices/notifications/upload_quarantine/
+notification_deliveries; disposable backend `/health` 200, `/ready` 200, admin login 200
+with both memberships, fresh customer `/zones` `[]` and field tasks `[]`. Disposable
+containers removed on exit; `CLEAN_DB_BACKEND_OK`.
 
-**Restore drill:** encrypted logical backup/restore into disposable `postgres:16` passed
-(`2026-12-25T02:08:42Z`): `encrypted=true` (AES-256-CBC/PBKDF2-HMAC-SHA256 200,000 iters),
-wrong passphrase rejected before target changes, integrity SHA-256 verified before decrypt,
-55 RLS-enabled tables, 70 policies, migrations `001`–`007`, matching live vs restored row
-counts (organisations 2, users 1, farms 1, zones 2, readings 13,898, audit_logs 942,
-conversations/messages/attachments 0 at drill time) and media 50 files / 245,760 bytes
-restored. Offsite upload was disabled during the drill and no backup data left the host.
-This is a logical drill only; WAL/PITR, off-host storage and approved RPO/RTO are not
-configured.
+**Restore drill (fresh 2026-12-26T03:20:40Z):** authenticated v2 TFBK2 backup/restore
+(AES-256-CBC + independent HMAC-SHA256 encrypt-then-MAC, PBKDF2-HMAC-SHA256 600,000
+iterations, encrypted manifest) into disposable `postgres:16` passed: no plaintext payload
+or manifest in backup directory, outer SHA-256 and envelope HMAC verified before decrypt,
+wrong passphrase rejected before target changes, 7 adversarial cases rejected (tampered DB
+ciphertext/media tag/manifest with recomputed outer checksums, truncated DB envelope,
+missing media envelope, modified envelope header, failed attempts left target untouched),
+legacy v1 encrypted/plaintext restore with warning, strict-mode refusal before target
+changes, non-destructive migration creating authenticated v2 backups with originals
+preserved byte-for-byte and restorable, and interrupted restore rolled back to prior DB
+state with media untouched and no leftover staging. 55 RLS-enabled tables, 70 policies,
+migrations `001`–`007`, matching live vs restored row counts (organisations 2, users 1,
+farms 1, zones 2, readings 13,900, audit_logs 1,009, conversations/messages/attachments 0
+at drill time) and media 53 files / 258,048 bytes restored with member hashes verified.
+Offsite upload was disabled during the drill and no backup data left the host. This is a
+logical drill only; WAL/PITR, off-host storage, key custody, scheduling/external alerting
+and approved RPO/RTO are not configured.
 
-**Browser/UI checks:** final 6-run Playwright audit passed with zero console errors, page
-errors, failed requests, server errors, horizontal overflow or unnamed interactive controls
-across landing, login and 20 `/app` routes per run (132 routes total); theme Light persisted
-across reload and synced across tabs; Sinhala set `html lang="si"`, `data-lang="si"`,
-`tf.lang="si"` with Sinhala font fallbacks and localised navigation, overflow 0; Settings
-showed live push providers `web/android/ios: not configured`, worker running, disabled
-browser registration and working quiet-hours toggle; a disposable QA chat flow exercised
-group participants dialog, reaction, reply+quote and call overlay/hangup with the TURN
-warning and no-E2EE copy. Headless WebKit lacks Web Push APIs (`warning=false`), and no
-physical iPhone/iPad/Android device, microphone/camera hardware, remote peer/NAT traversal
-or assistive-technology audit was executed.
+**Browser/UI checks (fresh 2026-12-26T03:29:13Z):** final 6-run Playwright audit passed
+with zero console errors, page errors, failed requests, server errors, horizontal overflow
+or unnamed interactive controls across landing, login and 20 `/app` routes per run (132
+routes total); theme Light persisted across reload and synced across tabs; Sinhala set
+`html lang="si"`, `data-lang="si"`, `tf.lang="si"` with Sinhala font fallbacks and
+localised navigation, overflow 0; Settings showed live push providers
+`web/android/ios: not configured`, worker running, disabled browser registration and
+working quiet-hours toggle; a disposable QA chat flow exercised group participants dialog,
+reaction, reply+quote and call overlay/hangup with the TURN warning and no-E2EE copy.
+Headless WebKit lacks Web Push APIs (`warning=false`), and no physical iPhone/iPad/Android
+device, microphone/camera hardware, remote peer/NAT traversal or assistive-technology audit
+was executed.
 
-**Mobile:** `flutter analyze` — no issues; `flutter test` — **27/27 passed** (including
-feature and widget tests for chat groups/reactions/replies/edits/calls, field ops
-tasks/work orders/notifications, push provider truth/token registration/revocation,
-alerts, AGRO, theme/language and palette). No Android/iOS emulator or physical device run
-was executed; integration test requires a device and `E2E_EMAIL`/`E2E_PASSWORD` for a
-disposable account.
+**Mobile (fresh 2026-12-26T03:15:25Z):** `flutter analyze` — no issues; `flutter test` —
+**27/27 passed** (including feature and widget tests for chat
+groups/reactions/replies/edits/calls, field ops tasks/work orders/notifications, push
+provider truth/token registration/revocation, alerts, AGRO, theme/language and palette). No
+Android/iOS emulator or physical device run was executed; integration test requires a
+device and `E2E_EMAIL`/`E2E_PASSWORD` for a disposable account.
 
-**Firmware:** clean `pio run` in `firmware/esp32` succeeded for `esp32dev` (RAM 16.0%,
-Flash 77.8%, `firmware.bin` 1,032,320 bytes, SHA-256
+**Firmware (prior 2026-12-25 run; unchanged firmware):** clean `pio run` in
+`firmware/esp32` succeeded for `esp32dev` (RAM 16.0%, Flash 77.8%, `firmware.bin`
+1,032,320 bytes, SHA-256
 `e704ac796aa20f88569738d64fefa2f0378764d8018c5fe692ed88455c74b517`; `.pio/` git-ignored).
 No board was attached, nothing was flashed, and no HIL/over-the-air/MQTT-TLS hardware test
 ran.
@@ -430,6 +517,10 @@ substitution and as the backend `env_file`. Important server-side settings:
 | `ASSISTANT_ENABLED_DEFAULT` | Default assistant enablement for newly created tenants (also requires subscription entitlement) |
 | `CLAMAV_ENABLED`, `CLAMAV_HOST`, `CLAMAV_PORT`, `CLAMAV_TIMEOUT_SECONDS` | ClamAV scanner connection; enabled by default against private Compose service `clamav` |
 | `CLAMAV_FAIL_CLOSED`, `CLAMAV_REQUIRE_CLEAN_DOWNLOAD`, `QUARANTINE_DIR` | Fail-closed upload rejection, clean-only downloads and private quarantine path |
+| `CLAMAV_DB_DIR`, `CLAMAV_SIGNATURE_MAX_AGE_HOURS`, `QUARANTINE_MIN_FREE_MB`, `QUARANTINE_MAX_BYTES` | Signature freshness checks (default 72 h) and quarantine capacity/free-space fail-closed limits exposed on `/ready`/`/metrics` |
+| `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT_SECONDS`, `DB_POOL_RECYCLE_SECONDS` | SQLAlchemy connection pool sizing/timeouts/recycling; pool gauges on `/metrics` |
+| `WS_MAX_CONNECTIONS_PER_USER`, `WS_IDLE_TIMEOUT_SECONDS`, `WS_AUTH_RECHECK_SECONDS` | WebSocket per-user connection cap, idle close timeout and session/revocation revalidation interval |
+| `PUSH_WORKER_MAX_STALENESS_SECONDS` | Push worker liveness staleness threshold reported by `/ready` |
 | `WEBRTC_STUN_URLS`, `WEBRTC_TURN_URL`, `WEBRTC_TURN_USERNAME`, `WEBRTC_TURN_CREDENTIAL` | Optional ICE infrastructure for WebRTC calls (no public STUN/TURN assumed; TURN credentials are served to authenticated clients via `/chat/ice-config`, so use short-lived credentials) |
 | `WEBRTC_TURN_SHARED_SECRET`, `WEBRTC_TURN_URLS`, `WEBRTC_TURN_REALM`, `WEBRTC_TURN_TTL_SECONDS` | Preferred TURN REST ephemeral HMAC credentials (coturn `--use-auth-secret`); overrides static TURN credentials when set |
 | `WEBRTC_SFU_NOTE`, `CALL_MAX_PARTICIPANTS` | Honest SFU configuration note (no SFU deployed) and server-enforced group-call mesh cap (default `4`) |
@@ -440,11 +531,15 @@ substitution and as the backend `env_file`. Important server-side settings:
 | `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID`, `APNS_PRIVATE_KEY_FILE`, `APNS_USE_SANDBOX` | iOS APNs token-auth credentials (mount `.p8` as secret outside repo) |
 
 Backup/restore environment variables (`TRUSTFARM_BACKUP_PASSPHRASE_FILE`,
-`TRUSTFARM_BACKUP_PASSPHRASE`, `TRUSTFARM_BACKUP_RETENTION_DAYS`,
-`TRUSTFARM_BACKUP_OFFSITE_CMD`, `ALLOW_LIVE_RESTORE`) are documented in
-`docs/OPERATIONS_RUNBOOK.md` and `ops/backup.sh`/`ops/restore.sh`. Additional optional
-tuning keys (rate limits, telemetry skew/size limits, assistant quotas and cost rates) are
-defined in `backend/app/config.py`.
+`TRUSTFARM_BACKUP_PASSPHRASE`, `TRUSTFARM_BACKUP_REQUIRE_ENCRYPTION`,
+`TRUSTFARM_BACKUP_PBKDF2_ITERATIONS`, `TRUSTFARM_BACKUP_RETENTION_DAYS`,
+`TRUSTFARM_BACKUP_OFFSITE_CMD`, `TRUSTFARM_STRICT_BACKUP_FORMAT`, `ALLOW_LIVE_RESTORE`)
+and healthcheck variables (`TRUSTFARM_BACKUP_ROOT`, `TRUSTFARM_BACKUP_MAX_AGE_HOURS`,
+`TRUSTFARM_HEALTHCHECK_MIN_FREE_MB`, `TRUSTFARM_HEALTHCHECK_DISK_PATHS`,
+`TRUSTFARM_READY_URL`) are documented in `docs/OPERATIONS_RUNBOOK.md` and
+`ops/backup.sh`/`ops/restore.sh`/`ops/healthcheck.sh`. Additional optional tuning keys
+(rate limits, telemetry skew/size limits, assistant quotas and cost rates) are defined in
+`backend/app/config.py`.
 
 ## Honest limitations and open items
 
@@ -469,16 +564,27 @@ This is a substantial working foundation, not a certified production launch:
   peer-to-peer mesh; there is no E2EE, no abuse-rate/telecom compliance certification, and
   remote call media/NAT traversal/background lifecycle was not tested on physical devices.
 - **Malware scanning scope:** ClamAV is enabled and verified locally with clean upload +
-  EICAR quarantine/fail-closed tests, but signature freshness, ClamAV capacity/monitoring,
-  archive bomb/AV evasion testing and production resource sizing are operational items.
-  If `CLAMAV_ENABLED=false`, uploads are marked `unscanned` and must never be treated as
-  clean.
-- **Backups/DR:** encryption is supported via passphrase (AES-256-CBC PBKDF2), restore and
-  wrong-passphrase rejection were verified in a disposable drill, and a narrow retention
-  loop exists. Off-host upload is **not configured** (opt-in hook only, no destination or
-  credentials), no schedule/monitoring/alerting, no WAL archiving/PITR, and passphrase/key
-  custody, retention, RPO/RTO remain owner/ops decisions. Without a passphrase backups are
-  plaintext and the script warns.
+  EICAR quarantine/fail-closed tests; signature freshness (`CLAMAV_SIGNATURE_MAX_AGE_HOURS`)
+  and quarantine capacity/free-space checks are exposed on `/ready`/`/metrics` with
+  fail-closed quarantine errors. External alerting integration for freshness/capacity
+  failures, archive-bomb/AV-evasion testing and production resource sizing remain
+  operational items. If `CLAMAV_ENABLED=false`, uploads are marked `unscanned` and must
+  never be treated as clean.
+- **Backups/DR:** authenticated v2 TFBK2 envelopes (AES-256-CBC + independent HMAC-SHA256
+  encrypt-then-MAC, 600,000 default PBKDF2 iterations, encrypted manifest, verify-before-decrypt)
+  are implemented with non-destructive legacy migration (`ops/migrate_backup.sh`), strict
+  legacy refusal, backup truth/health checks (`ops/backup_healthcheck.py`), and a disposable
+  adversarial restore drill (passed 2026-12-26). **Still missing for production DR:**
+  off-host destination/upload is not configured (opt-in hook only), no KMS/key-custody
+  policy, no configured schedule or external alerting integration, no WAL archiving/PITR,
+  and approved RPO/RTO/retention remain owner/ops decisions. Without a passphrase backups
+  are plaintext and the script warns (use `TRUSTFARM_BACKUP_REQUIRE_ENCRYPTION=1` to refuse).
+- **Multi-tenant lifecycle/retention:** member suspension/revocation/removal and org
+  suspension/closure revoke sessions, push tokens/deliveries and service grants as
+  applicable; audit history is retained. Customer data/chat/media/backup retention,
+  erasure, anonymisation, legal hold and post-closure disposition are **not decided**, and
+  tenant-granular export/restore/reconciliation (M42) is not implemented; see owner
+  decisions `TF-DEC-08`, `TF-DEC-21`, `TF-DEC-23`, `TF-DEC-24`, `TF-DEC-37`.
 - **Not implemented / external dependencies:** email/SMS delivery providers (password-reset
   and invitation tokens require out-of-band/email delivery; no provider integration),
   billing/payment provider, SSO/SCIM, custom roles/permission builder, personal API
@@ -486,14 +592,26 @@ This is a substantial working foundation, not a certified production launch:
   restore/reconciliation, legacy data migration importers, tariff/bill reconciliation/M&V,
   weather SLA (Open-Meteo endpoint with fail-closed cache/503 when unavailable), BYOK/KMS
   lifecycle and PHI compliance register (M40–M46 remain blocked/not implemented; see Part
-  VII of `docs/TRUSTFARM_NEXT_PHASE.md`).
-- **Security scanning gaps:** gitleaks/trivy/bandit/semgrep/pip-audit/npm audit were run
-  manually and recorded; semgrep flagged one RFC-8291-required P-256 warning (triaged) and
-  had 3 TypeScript partial-parse warnings; Trivy container-image scans found base-image OS
-  package CVEs (mutable tags such as `python:3.12-slim`, `nginx:alpine`, `clamav:stable`,
-  `postgres:16`, `eclipse-mosquitto:2`) that were documented, not remediated; no CI
-  enforcement, independent penetration test or authenticated DAST has run. gitleaks uses
-  a narrow line-targeted allowlist for two historical documentation false positives.
+  VIII of `docs/TRUSTFARM_NEXT_PHASE.md`).
+- **Residual security vulnerabilities / CI status:** final pinned/flattened images scan
+  with Trivy 0.77.0 against cached DB snapshot 2026-12-24; **0 fixable** and **0
+  application-dependency vulnerabilities** (pip-audit backend 51 / AI 29 packages; npm
+  audit 0), but **27 unique unfixed Debian trixie base-image OS CVE IDs remain: 1 Critical
+  (`CVE-2026-6653`, libxml2 in the DB image) and 85 High occurrences in the DB image plus
+  53 High occurrences per backend/migrate/ai_service/tools image (86 vulnerability/package
+  pairs; 0 fixable)**, plus 1 upstream snakeoil demo key in the pinned `postgres:16` base
+  image. Production readiness stays **BLOCKED** while Critical/High persist; narrow
+  exceptions in `ops/security_exceptions.json` expire **2027-03-31** and must be
+  re-reviewed after refreshing pinned base digests. `ops/security_gate.py` (tested 8/8)
+  fails closed on any new Critical/High, secret, blocking SAST/HIGH Bandit or dependency
+  vulnerability. `.github/workflows/security.yml` enforces the gates on push/PR/daily but
+  **has not yet executed on GitHub Actions from this local environment** (syntax-validated;
+  `ops/security_gate.sh` was executed locally: PASS, 0 violations, 306 applied exceptions).
+  Local Trivy scans used the cached 2026-12-24 DB after a network update timeout; CI uses a
+  fresh DB. Semgrep reported 1 RFC-8291-required P-256 warning (exact SAST exception) and 3
+  TypeScript partial-parse errors (0 high/critical); Gitleaks uses only two line-targeted
+  regex allows for confirmed historical documentation false positives. No independent
+  penetration test, authenticated DAST or third-party audit has run.
 - **Hardware not validated:** firmware compiles cleanly for `esp32dev` with PlatformIO but
   has not been flashed; no HIL bench, field pilot, electrical/biogas certification or
   real-device soak/OTA test has run. MQTT TLS is not configured by default in Compose (see
@@ -501,9 +619,10 @@ This is a substantial working foundation, not a certified production launch:
   `firmware/esp32/README.md`); use TLS and `MQTT_ALLOW_LEGACY=false` before any pilot.
 - **Operational hardening still required for production:** rotate all default/demo
   secrets, run behind HTTPS reverse proxy, restrict published ports/database access,
-  encrypted off-host backups with scheduling/monitoring and approved RPO/RTO, MQTT TLS,
-  log aggregation/SIEM/alerting, incident response rehearsal and CI security gates.
-  Production startup refuses weak default secrets when `ENVIRONMENT=production`.
+  configure off-host encrypted backups with key custody/scheduling/external alerting and
+  approved RPO/RTO, MQTT TLS, log aggregation/SIEM/paging, incident-response rehearsal and
+  GitHub-side CI validation + base-image refresh. Production startup refuses weak default
+  secrets when `ENVIRONMENT=production`.
 - **Models are trained on synthetic data** unless retrained with real pilot data
   (`ai_service/train.py`); trust/irrigation thresholds and battery SoC estimates are
   placeholders needing agronomic/electrical validation. `ai_service/models/*.joblib` is not
@@ -511,7 +630,8 @@ This is a substantial working foundation, not a certified production launch:
 - **Historical documents/assets** in `docs/` (`TrustFarm_INNOVA_2026_Project_Report.*`,
   `INNOVA_2026_Advanced_Project_Presentation.pptx`, `docs/screenshots/`) describe the
   earlier baseline and were not regenerated. Parts I–VI of `docs/TRUSTFARM_NEXT_PHASE.md`
-  are preserved; Part VII records the current follow-on status, evidence and limits.
+  are preserved; Part VII records the earlier follow-on snapshot and Part VIII is the
+  authoritative 2026-12-26 final security/reliability audit record.
 - **Mobile** is a broad field client, not full web parity: native plugins for attachment
   picker/upload, voice recording/playback, WebRTC call media and FCM/APNs push registration
   are unavailable in this build/pub cache, so mobile displays attachment metadata/scan
@@ -536,15 +656,20 @@ the `ai_service` container.
 ## Documentation
 
 - [`docs/TRUSTFARM_NEXT_PHASE.md`](docs/TRUSTFARM_NEXT_PHASE.md) — authoritative
-  specification (Parts I–V audit/plan) plus historical Part VI delivery snapshot and Part
-  VII follow-on addendum (25 December 2026).
+  specification (Parts I–V audit/plan) plus historical Part VI delivery snapshot, Part VII
+  follow-on addendum (25 December 2026) and Part VIII independent final security/
+  reliability audit (26 December 2026).
 - [`docs/OPERATIONS_RUNBOOK.md`](docs/OPERATIONS_RUNBOOK.md) — start/upgrade, migrations,
-  backup/restore/encryption/restore-drill, TLS/MQTT, WebRTC/TURN/SFU honesty,
-  ClamAV/quarantine, push worker/providers, AGRO/Gemini, security checks, verification
-  index and known gaps.
-- [`docs/evidence/`](docs/evidence/) — fresh raw evidence for unit/platform/communication/
-  IoT/smoke/load tests, clean-DB migrations, encrypted restore drill, firmware compile,
-  mobile tests, browser audit and security scan suite.
+  authenticated backup v2/legacy migration/restore/drill/healthchecks, TLS/MQTT,
+  WebRTC/TURN/SFU honesty, ClamAV/quarantine, push worker/providers/revocation, AGRO/Gemini,
+  security gate/CI/residual CVEs, verification index and known gaps.
+- [`.github/workflows/security.yml`](.github/workflows/security.yml) and `ops/security_gate.*`
+  — continuous tests, secrets/dependency/container/SAST enforcement with narrow expiring
+  exceptions and local-validation status.
+- [`docs/evidence/`](docs/evidence/) — fresh 2026-12-26 raw evidence for unit/platform/
+  communication/IoT/smoke tests, clean-DB migrations, authenticated restore drill, mobile
+  tests, browser audit and security scan/gate; prior load and firmware evidence remain
+  valid for unchanged scope.
 - [`mobile/README.md`](mobile/README.md) — Flutter field-client scope, commands and limits.
 - [`firmware/esp32/README.md`](firmware/esp32/README.md) — provisioning flow, `tf/v1`
   payload, buffering/TLS constraints and compile-only verification status.

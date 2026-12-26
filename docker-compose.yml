@@ -2,7 +2,7 @@ name: trustfarm_innova2026
 
 services:
   db:
-    image: postgres:16
+    build: ./ops/images/postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-trustfarm}
@@ -20,7 +20,7 @@ services:
       start_period: 5s
 
   mqtt:
-    image: eclipse-mosquitto:2
+    build: ./ops/images/mosquitto
     restart: unless-stopped
     environment:
       MOSQUITTO_DYNSEC_USER: admin
@@ -41,7 +41,7 @@ services:
 
   # Self-hosted ClamAV daemon for chat media scanning. Private to the compose network.
   clamav:
-    image: clamav/clamav:stable
+    build: ./ops/images/clamav
     restart: unless-stopped
     volumes:
       - clamavdata:/var/lib/clamav
@@ -103,10 +103,15 @@ services:
       CLAMAV_ENABLED: ${CLAMAV_ENABLED:-true}
       CLAMAV_HOST: clamav
       CLAMAV_PORT: "3310"
+      CLAMAV_DB_DIR: /var/lib/clamav
+      CLAMAV_SIGNATURE_MAX_AGE_HOURS: ${CLAMAV_SIGNATURE_MAX_AGE_HOURS:-72}
+      QUARANTINE_MIN_FREE_MB: ${QUARANTINE_MIN_FREE_MB:-256}
+      QUARANTINE_MAX_BYTES: ${QUARANTINE_MAX_BYTES:-2147483648}
       PUSH_WORKER_ENABLED: ${PUSH_WORKER_ENABLED:-true}
     volumes:
       - media_data:/var/lib/trustfarm/media
       - quarantine_data:/var/lib/trustfarm/quarantine
+      - clamavdata:/var/lib/clamav:ro
     depends_on:
       db:
         condition: service_healthy

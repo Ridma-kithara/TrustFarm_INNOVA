@@ -22,17 +22,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 from sqlalchemy import func, select, text
 
-from . import mqtt_client, push, security_scan
+from . import mqtt_client, push, realtime, runtime_metrics, security_scan
 from .auth import hash_password
 from .config import settings
-from .db import SessionLocal, set_context
+from .db import SessionLocal, pool_stats, set_context
 from .models import Membership, Organization, Subscription, User, Zone, ZoneProfile
 from .routes_assistant import router as assistant_router
 from .routes_auth import router as auth_router
 from .routes_chat import router as chat_router
 from .routes_core import router as core_router
 from .routes_ops import router as ops_router
-from . import realtime
 
 logging.basicConfig(
     level=logging.INFO,
@@ -306,21 +305,73 @@ def ready():
     else:
         checks["mqtt_broker"] = {"ok": True, "enabled": False}
     if settings.clamav_enabled:
+        sig = security_scan.signature_status()
         try:
             with socket.create_connection((settings.clamav_host, settings.clamav_port), timeout=2.0):
                 pass
-            checks["malware_scanner"] = {"ok": True, "enabled": True, "engine": "clamav"}
+            scanner_ok = bool(sig.get("ok"))
+            checks["malware_scanner"] = {
+                "ok": scanner_ok, "enabled": True, "engine": "clamav",
+                "reachable": True, "signatures_ok": bool(sig.get("ok")),
+                "signature_database": sig.get("database"),
+                "signature_age_seconds": sig.get("age_seconds"),
+                "signature_max_age_seconds": sig.get("max_age_seconds"),
+                "signature_detail": sig.get("detail"),
+            }
+            if not scanner_ok:
+                ok = False
         except OSError as exc:
-            checks["malware_scanner"] = {"ok": False, "enabled": True, "engine": "clamav",
-                                         "detail": type(exc).__name__}
+            sig = security_scan.signature_status()
+            checks["malware_scanner"] = {
+                "ok": False, "enabled": True, "engine": "clamav", "reachable": False,
+                "signatures_ok": bool(sig.get("ok")), "signature_database": sig.get("database"),
+                "signature_age_seconds": sig.get("age_seconds"),
+                "signature_detail": sig.get("detail"),
+                "detail": type(exc).__name__,
+            }
+            ok = False
+        quarantine = security_scan.quarantine_status()
+        checks["quarantine_storage"] = {
+            "ok": bool(quarantine.get("ok")), "detail": quarantine.get("detail"),
+            "files": quarantine.get("files"), "bytes": quarantine.get("bytes"),
+            "free_bytes": quarantine.get("free_bytes"),
+            "min_free_bytes": quarantine.get("min_free_bytes"),
+        }
+        if not quarantine.get("ok"):
             ok = False
     else:
         checks["malware_scanner"] = {"ok": True, "enabled": False, "engine": "none",
                                      "warning": "CLAMAV_ENABLED=false; unscanned media downloads are blocked"}
+    media = security_scan.disk_status(
+        settings.tf_media_dir, max(0, int(settings.media_min_free_mb)) * 1024 * 1024)
+    checks["media_storage"] = {
+        "ok": bool(media.get("ok")), "detail": media.get("detail"),
+        "free_bytes": media.get("free_bytes"),
+        "min_free_bytes": media.get("min_free_bytes"),
+    }
+    if not media.get("ok"):
+        ok = False
     runtime = push.runtime_status()
-    worker_ok = bool(runtime.get("worker_running")) or not settings.push_worker_enabled
-    checks["push_worker"] = {"ok": worker_ok, "enabled": bool(settings.push_worker_enabled)}
+    worker_ok = bool(runtime.get("worker_healthy"))
+    checks["push_worker"] = {
+        "ok": worker_ok, "enabled": bool(settings.push_worker_enabled),
+        "running": bool(runtime.get("worker_running")),
+        "stale": bool(runtime.get("stale")),
+        "consecutive_errors": runtime.get("consecutive_errors"),
+        "last_success_age_seconds": runtime.get("last_success_age_seconds"),
+        "max_staleness_seconds": runtime.get("max_staleness_seconds"),
+    }
     if not worker_ok:
+        ok = False
+    mqtt_runtime = mqtt_client.runtime_status()
+    mqtt_client_ok = (not settings.mqtt_enabled) or bool(mqtt_runtime.get("connected"))
+    checks["mqtt_client"] = {
+        "ok": mqtt_client_ok, "enabled": bool(settings.mqtt_enabled),
+        "connected": bool(mqtt_runtime.get("connected")),
+        "queue_depth": mqtt_runtime.get("queue_depth"),
+        "last_error": mqtt_runtime.get("last_error"),
+    }
+    if not mqtt_client_ok:
         ok = False
     return JSONResponse({"ok": ok, "checks": checks, "time": datetime.now(timezone.utc).isoformat()},
                         status_code=200 if ok else 503)
@@ -348,6 +399,80 @@ def metrics(request: Request):
         "trustfarm_latency_ms_sum " + f"{snapshot['latency_ms_sum']:.2f}",
         "trustfarm_uptime_seconds " + f"{time.time() - STARTED_AT:.0f}",
     ]
+    # Process/pool/runtime observability. All labels are coarse and carry no tenant data.
+    pool = pool_stats()
+    for key in ("checked_out", "checked_in", "overflow", "size"):
+        value = pool.get(key)
+        if value is not None:
+            lines.append(f"trustfarm_db_pool_{key} {int(value)}")
+    push_status = push.runtime_status()
+    lines.extend([
+        f"trustfarm_push_worker_enabled {1 if push_status.get('worker_enabled') else 0}",
+        f"trustfarm_push_worker_running {1 if push_status.get('worker_running') else 0}",
+        f"trustfarm_push_worker_healthy {1 if push_status.get('worker_healthy') else 0}",
+        f"trustfarm_push_worker_stale {1 if push_status.get('stale') else 0}",
+        f"trustfarm_push_worker_consecutive_errors {int(push_status.get('consecutive_errors') or 0)}",
+    ])
+    if push_status.get("last_success_age_seconds") is not None:
+        lines.append(f"trustfarm_push_worker_last_success_age_seconds {push_status['last_success_age_seconds']}")
+    for status_name, count in sorted(push.delivery_status_counts().items()):
+        safe = re.sub(r"[^A-Za-z0-9_.-]", "_", status_name)
+        lines.append(f'trustfarm_push_deliveries{{status="{safe}"}} {int(count)}')
+    mqtt_status = mqtt_client.runtime_status()
+    mqtt_reconnects = max(0, int(mqtt_status.get("reconnect_count") or 0))
+    lines.extend([
+        f"trustfarm_mqtt_connected {1 if mqtt_status.get('connected') else 0}",
+        f"trustfarm_mqtt_reconnects_total {mqtt_reconnects}",
+        f"trustfarm_mqtt_connect_total {int(mqtt_status.get('connect_count') or 0)}",
+        f"trustfarm_mqtt_disconnects_total {int(mqtt_status.get('disconnect_count') or 0)}",
+        f"trustfarm_mqtt_messages_total {int(mqtt_status.get('messages_received') or 0)}",
+        f"trustfarm_mqtt_ingested_total {int(mqtt_status.get('ingested_count') or 0)}",
+        f"trustfarm_mqtt_rejected_total {int(mqtt_status.get('rejected_count') or 0)}",
+        f"trustfarm_mqtt_dropped_total {int(mqtt_status.get('dropped_count') or 0)}",
+        f"trustfarm_mqtt_worker_errors_total {int(mqtt_status.get('worker_errors') or 0)}",
+        f"trustfarm_mqtt_queue_depth {int(mqtt_status.get('queue_depth') or 0)}",
+        f"trustfarm_mqtt_queue_capacity {int(mqtt_status.get('queue_capacity') or 0)}",
+    ])
+    ws_stats = realtime.hub.stats()
+    lines.extend([
+        f"trustfarm_ws_connections {int(ws_stats.get('connections') or 0)}",
+        f"trustfarm_ws_online_users {int(ws_stats.get('online_users') or 0)}",
+        f"trustfarm_ws_active_orgs {int(ws_stats.get('orgs') or 0)}",
+    ])
+    quarantine = security_scan.quarantine_status()
+    lines.extend([
+        f"trustfarm_quarantine_ok {1 if quarantine.get('ok') else 0}",
+        f"trustfarm_quarantine_files {int(quarantine.get('files') or 0)}",
+        f"trustfarm_quarantine_bytes {int(quarantine.get('bytes') or 0)}",
+    ])
+    if quarantine.get("free_bytes") is not None:
+        lines.append(f"trustfarm_storage_free_bytes{{purpose=\"quarantine\"}} {int(quarantine['free_bytes'])}")
+    media = security_scan.disk_status(
+        settings.tf_media_dir, max(0, int(settings.media_min_free_mb)) * 1024 * 1024)
+    lines.append(f"trustfarm_storage_ok{{purpose=\"media\"}} {1 if media.get('ok') else 0}")
+    if media.get("free_bytes") is not None:
+        lines.append(f"trustfarm_storage_free_bytes{{purpose=\"media\"}} {int(media['free_bytes'])}")
+    signatures = security_scan.signature_status()
+    lines.extend([
+        f"trustfarm_clamav_signatures_available {1 if signatures.get('available') else 0}",
+        f"trustfarm_clamav_signatures_stale {1 if signatures.get('stale') else 0}",
+        f"trustfarm_clamav_signatures_ok {1 if signatures.get('ok') else 0}",
+    ])
+    if signatures.get("age_seconds") is not None:
+        lines.append(f"trustfarm_clamav_signature_age_seconds {signatures['age_seconds']}")
+    mem = runtime_metrics.memory_status()
+    if mem.get("process_rss_bytes") is not None:
+        lines.append(f"trustfarm_process_rss_bytes {int(mem['process_rss_bytes'])}")
+    if mem.get("host_available_bytes") is not None:
+        lines.append(f"trustfarm_host_memory_available_bytes {int(mem['host_available_bytes'])}")
+    if mem.get("host_total_bytes") is not None:
+        lines.append(f"trustfarm_host_memory_total_bytes {int(mem['host_total_bytes'])}")
+    if mem.get("cgroup_usage_bytes") is not None:
+        lines.append(f"trustfarm_cgroup_memory_usage_bytes {int(mem['cgroup_usage_bytes'])}")
+    if mem.get("cgroup_limit_bytes") is not None:
+        lines.append(f"trustfarm_cgroup_memory_limit_bytes {int(mem['cgroup_limit_bytes'])}")
+    if mem.get("open_fds") is not None:
+        lines.append(f"trustfarm_process_open_fds {int(mem['open_fds'])}")
     with _metrics_lock:
         for key, count in sorted(routes.items()):
             method, route_path, status = key.split(" ", 2) if key.count(" ") >= 2 else ("GET", key, "0")

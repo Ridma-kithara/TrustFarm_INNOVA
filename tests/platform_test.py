@@ -326,6 +326,51 @@ def run():
     expect(call("GET", "/assistant/status", token=guest_tok), 200, "guest consultant assistant status allowed")
     ok("viewer / guest role restrictions")
 
+    # Offboarding lifecycle: suspending/revoking a member wipes push credentials immediately.
+    off_email = f"qa_e2e_{suffix}_offboard@trustfarm-qa.com"
+    inv_off = invite(a_tok, off_email, "field_employee", [farm_a1["id"]])
+    accept(inv_off["invite_token"], password, "QA Offboard")
+    off_login = expect(login(off_email, password), 200, "offboard member login")
+    off_push = "https://push.example.invalid/qa-offboard/" + suffix
+    expect(call("POST", "/push/devices", {
+        "platform": "web", "token": off_push, "p256dh": "A" * 65, "auth": "B" * 24,
+        "device_name": "QA offboard browser"}, token=off_login["token"]), 201,
+        "register offboard push device")
+
+    def offboard_push_row():
+        return owner_exec({
+            "sql": "SELECT pd.token, pd.enabled, pd.revoked_at IS NOT NULL AS revoked, "
+                   "pd.p256dh, pd.auth_secret FROM push_devices pd "
+                   "JOIN users u ON u.id = pd.user_id "
+                   "WHERE pd.org_id = :org AND u.email = :email AND pd.platform = 'web' "
+                   "ORDER BY pd.id DESC LIMIT 1",
+            "params": {"org": tenant_a["id"], "email": off_email},
+        })["results"][0]["rows"][0]
+
+    off_mid = next(m["id"] for m in expect(call("GET", "/members", token=a_tok), 200,
+                                            "members for offboarding") if m["email"] == off_email)
+    expect(call("PATCH", f"/members/{off_mid}", {"status": "suspended"}, token=a_tok), 200,
+           "owner suspends member")
+    expect(call("GET", "/me", token=off_login["token"]), 401, "suspended member session revoked")
+    expect(login(off_email, password), 403, "suspended member login refused")
+    row = offboard_push_row()
+    assert row["token"] == "" and row["revoked"] is True and row["enabled"] is False, row
+    assert row["p256dh"] is None and row["auth_secret"] is None, row
+    expect(call("PATCH", f"/members/{off_mid}", {"status": "active"}, token=a_tok), 200,
+           "owner reactivates member")
+    off_login2 = expect(login(off_email, password), 200, "reactivated member login")
+    expect(call("POST", "/push/devices", {
+        "platform": "web", "token": off_push, "p256dh": "A" * 65, "auth": "B" * 24,
+        "device_name": "QA offboard browser 2"}, token=off_login2["token"]), 201,
+        "register replacement push device")
+    expect(call("POST", f"/members/{off_mid}/revoke", {}, token=a_tok), 200,
+           "owner revokes member")
+    expect(call("GET", "/me", token=off_login2["token"]), 401, "revoked member session revoked")
+    expect(login(off_email, password), 403, "revoked member login refused")
+    row = offboard_push_row()
+    assert row["token"] == "" and row["revoked"] is True and row["enabled"] is False, row
+    ok("member suspension/revocation wipes push device tokens and blocks login")
+
     # Task lifecycle + field assignment + notifications + preferences
     task_main = expect(call("POST", "/tasks", {
         "farm_id": farm_a1["id"], "zone_id": z_a1["id"], "title": "Scout Zone A1",
@@ -910,10 +955,23 @@ def run():
     ok("assistant enable/disable gate lifecycle")
 
     # Suspend / reactivate tenant B (disposable? use B, keep A stable)
+    b_push = "https://push.example.invalid/qa-tenant-b/" + suffix
+    expect(call("POST", "/push/devices", {
+        "platform": "web", "token": b_push, "p256dh": "C" * 65, "auth": "D" * 24,
+        "device_name": "QA tenant B browser"}, token=b_tok), 201, "tenant B registers push device")
     expect(call("POST", f"/platform/customers/{tenant_b['id']}/status", {
         "status": "suspended", "reason": "QA suspension test"}, token=platform_token), 200, "suspend tenant B")
     expect(call("GET", "/me", token=b_tok), 401, "suspended tenant token revoked")
     expect(login(tenant_b["email"], password), 403, "suspended tenant login refused")
+    b_push_row = owner_exec({
+        "sql": "SELECT token, enabled, revoked_at IS NOT NULL AS revoked, p256dh, auth_secret "
+               "FROM push_devices WHERE org_id = :org AND platform = 'web' "
+               "ORDER BY id DESC LIMIT 1",
+        "params": {"org": tenant_b["id"]},
+    })["results"][0]["rows"][0]
+    assert b_push_row["token"] == "" and b_push_row["revoked"] is True \
+        and b_push_row["enabled"] is False and b_push_row["p256dh"] is None \
+        and b_push_row["auth_secret"] is None, b_push_row
     expect(call("POST", f"/platform/customers/{tenant_b['id']}/status", {
         "status": "active", "reason": "QA reactivation"}, token=platform_token), 200, "reactivate tenant B")
     b_login = expect(login(tenant_b["email"], password), 200, "reactivated tenant login works")
@@ -925,12 +983,37 @@ def run():
     # Closure workflow on tenant C
     tenant_c = create_tenant(platform_token, suffix, "c", password, f"QA Tenant C {suffix}")
     c_tok = tenant_c["token"]
+    c_invite = invite(c_tok, f"qa_e2e_{suffix}_closing@trustfarm-qa.com", "viewer", [])
+    c_push_endpoint = "https://push.example.invalid/qa-tenant-c/" + suffix
+    c_push = expect(call("POST", "/push/devices", {
+        "platform": "web", "token": c_push_endpoint, "p256dh": "E" * 65, "auth": "F" * 24,
+        "device_name": "QA tenant C browser"}, token=c_tok), 201, "tenant C owner registers push device")
+    grant_c = expect(call("POST", "/service-grants", {
+        "org_id": tenant_c["id"], "scope": "read",
+        "reason": "QA closure revocation test", "hours": 2}, token=platform_token), 201,
+        "grant for closure workflow")
     expect(call("POST", "/orgs/current/closure/request", {
         "confirmation": "wrong name", "reason": "QA closure workflow test"}, token=c_tok), 400,
            "closure confirmation must match org name")
     expect(call("POST", "/orgs/current/closure/request", {
         "confirmation": tenant_c["name"], "reason": "QA closure workflow test"}, token=c_tok), 200,
            "request closure")
+    expect(call("POST", "/auth/invitations/accept", {
+        "token": c_invite["invite_token"], "password": password,
+        "name": "QA Closing Member"}, None), 403, "invitation acceptance denied while closing")
+    expect(call("POST", "/invitations", {
+        "email": f"qa_e2e_{suffix}_closing2@trustfarm-qa.com", "role": "viewer", "farm_ids": []},
+        token=c_tok), 409, "new invitations disabled while closing")
+    grants_c = expect(call("GET", "/service-grants", token=c_tok), 200, "tenant C grants")
+    g_row = next(g for g in grants_c if g["id"] == grant_c["id"])
+    assert g_row["status"] == "revoked" and g_row["active"] is False \
+        and g_row["revoked_at"] is not None, g_row
+    expect(call("GET", "/orgs/current", token=platform_token,
+                headers={"X-Org-Id": str(tenant_c["id"])}), 403,
+           "service grant revoked at closure request")
+    c_devs = expect(call("GET", "/push/devices", token=c_tok), 200, "tenant C push devices")
+    c_dev = next(d for d in c_devs["items"] if d["id"] == c_push["id"])
+    assert c_dev["enabled"] is True and c_dev["revoked"] is False, c_dev
     expect(call("GET", "/orgs/current", token=c_tok), 200, "owner still accesses closing org")
     expect(call("POST", "/orgs/current/closure/request", {
         "confirmation": tenant_c["name"], "reason": "duplicate"}, token=c_tok), 409, "duplicate closure rejected")
@@ -945,15 +1028,31 @@ def run():
     owner_exec(
         "UPDATE organizations SET settings = jsonb_set(settings, '{closure_effective_at}', "
         "to_jsonb((now() - interval '1 minute')::text), true) WHERE id = " + str(tenant_c["id"]))
+    # Re-activate the grant row directly to verify complete_closure revokes any outstanding grant.
+    owner_exec(f"UPDATE service_grants SET status = 'active', revoked_at = NULL, revoked_by = NULL "
+               f"WHERE id = {grant_c['id']}")
     done = expect(call("POST", f"/platform/customers/{tenant_c['id']}/closure/complete", {}, token=platform_token),
                   200, "complete closure after cooling-off")
     assert done["status"] == "closed"
+    grant_state = owner_exec({
+        "sql": "SELECT status, revoked_at IS NOT NULL AS revoked FROM service_grants WHERE id = :gid",
+        "params": {"gid": grant_c["id"]},
+    })["results"][0]["rows"][0]
+    assert grant_state["status"] == "revoked" and grant_state["revoked"] is True, grant_state
+    c_push_state = owner_exec({
+        "sql": "SELECT token, enabled, revoked_at IS NOT NULL AS revoked, p256dh, auth_secret "
+               "FROM push_devices WHERE id = :did",
+        "params": {"did": c_push["id"]},
+    })["results"][0]["rows"][0]
+    assert c_push_state["token"] == "" and c_push_state["revoked"] is True \
+        and c_push_state["enabled"] is False and c_push_state["p256dh"] is None \
+        and c_push_state["auth_secret"] is None, c_push_state
     expect(call("GET", "/orgs/current", token=c_tok), 401, "closed org session revoked")
     expect(login(tenant_c["email"], password), 403, "closed org login refused")
     closed_detail = expect(call("GET", f"/platform/customers/{tenant_c['id']}", token=platform_token), 200,
                            "closed customer detail")
     assert closed_detail["status"] == "closed"
-    ok("organisation closure request/cancel/cooling-off/complete with session revocation")
+    ok("organisation closure request/cancel/cooling-off/complete with session/push/grant revocation")
 
     # Platform audit events should include lifecycle actions
     for expected in ("platform.customer_created", "customer.status_changed",

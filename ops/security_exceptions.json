@@ -1,0 +1,1224 @@
+{
+  "schema_version": 1,
+  "description": "Narrow, expiring exceptions for the authorized CI/continuous security gate. Each entry matches an exact vulnerability ID + package + image scope (or exact Trivy/Semgrep finding path) reported by Trivy DB snapshot 2026-12-24. No path-wide, keyword-wide or severity-wide suppressions are allowed. All entries expire 2027-03-31 and must be re-reviewed after base-image refresh or before expiry.",
+  "reviewed_at": "2026-12-26",
+  "expires": "2027-03-31",
+  "vulnerabilities": [
+    {
+      "vulnerability_id": "CVE-2025-69720",
+      "package": "libncursesw6",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2025-69720",
+      "package": "libtinfo6",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2025-69720",
+      "package": "ncurses-base",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2025-69720",
+      "package": "ncurses-bin",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-119373",
+      "package": "libsqlite3-0",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-119374",
+      "package": "libsqlite3-0",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-119379",
+      "package": "libsqlite3-0",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-119586",
+      "package": "libsqlite3-0",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-137717",
+      "package": "libgssapi-krb5-2",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-137717",
+      "package": "libk5crypto3",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-137717",
+      "package": "libkrb5-3",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-137717",
+      "package": "libkrb5support0",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-144713",
+      "package": "libgssapi-krb5-2",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-144713",
+      "package": "libk5crypto3",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-144713",
+      "package": "libkrb5-3",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-144713",
+      "package": "libkrb5support0",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-144715",
+      "package": "libgssapi-krb5-2",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-144715",
+      "package": "libk5crypto3",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-144715",
+      "package": "libkrb5-3",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-144715",
+      "package": "libkrb5support0",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-146838",
+      "package": "libc-bin",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-146838",
+      "package": "libc-l10n",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-146838",
+      "package": "libc6",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-146838",
+      "package": "locales",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-154739",
+      "package": "libsqlite3-0",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-154740",
+      "package": "libsqlite3-0",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-16742",
+      "package": "libsystemd-shared",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-16742",
+      "package": "libsystemd0",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-16742",
+      "package": "libudev1",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-16742",
+      "package": "systemd",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-24882",
+      "package": "dirmngr",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-24882",
+      "package": "gnupg",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-24882",
+      "package": "gnupg-l10n",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-24882",
+      "package": "gpg",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-24882",
+      "package": "gpg-agent",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-24882",
+      "package": "gpgconf",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-24882",
+      "package": "gpgsm",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-54369",
+      "package": "libacl1",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-6653",
+      "package": "libxml2",
+      "severity": "CRITICAL",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-74860",
+      "package": "libxml2",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-76642",
+      "package": "bsdutils",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-76642",
+      "package": "libblkid1",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-76642",
+      "package": "liblastlog2-2",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-76642",
+      "package": "libmount1",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-76642",
+      "package": "libsmartcols1",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-76642",
+      "package": "libuuid1",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-76642",
+      "package": "login",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-76642",
+      "package": "mount",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-76642",
+      "package": "util-linux",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78408",
+      "package": "bsdutils",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78408",
+      "package": "libblkid1",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78408",
+      "package": "liblastlog2-2",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78408",
+      "package": "libmount1",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78408",
+      "package": "libsmartcols1",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78408",
+      "package": "libuuid1",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78408",
+      "package": "login",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78408",
+      "package": "mount",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78408",
+      "package": "util-linux",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78409",
+      "package": "bsdutils",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78409",
+      "package": "libblkid1",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78409",
+      "package": "liblastlog2-2",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78409",
+      "package": "libmount1",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78409",
+      "package": "libsmartcols1",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78409",
+      "package": "libuuid1",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78409",
+      "package": "login",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78409",
+      "package": "mount",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78409",
+      "package": "util-linux",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78410",
+      "package": "bsdutils",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78410",
+      "package": "libblkid1",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78410",
+      "package": "liblastlog2-2",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78410",
+      "package": "libmount1",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78410",
+      "package": "libsmartcols1",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78410",
+      "package": "libuuid1",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78410",
+      "package": "login",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78410",
+      "package": "mount",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-78410",
+      "package": "util-linux",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-86138",
+      "package": "libxml2",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-86140",
+      "package": "libxml2",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-86142",
+      "package": "libxml2",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-86143",
+      "package": "libxml2",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-86144",
+      "package": "libxml2",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-91094",
+      "package": "dpkg",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-9538",
+      "package": "libperl5.40",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-9538",
+      "package": "perl",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    },
+    {
+      "vulnerability_id": "CVE-2026-9538",
+      "package": "perl-base",
+      "severity": "HIGH",
+      "images": [
+        "backend",
+        "migrate",
+        "ai_service",
+        "tools",
+        "simulator",
+        "simulator_b",
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from pinned base images; Trivy reports no fixed package version. Re-audit on base-digest refresh; production readiness remains blocked while Critical/High persist."
+    },
+    {
+      "vulnerability_id": "CVE-2026-9538",
+      "package": "perl-modules-5.40",
+      "severity": "HIGH",
+      "images": [
+        "db"
+      ],
+      "expires": "2027-03-31",
+      "rationale": "Unfixed Debian 13 (trixie) OS package vulnerability inherited from the pinned postgres:16 base image; Trivy reports no fixed package version. Cannot be patched in-repo without an upstream Debian fix; production readiness remains blocked while Critical/High persist. Re-audit on base-digest refresh."
+    }
+  ],
+  "secrets": [
+    {
+      "image": "db",
+      "rule_id": "private-key",
+      "target": "/etc/ssl/private/ssl-cert-snakeoil.key",
+      "expires": "2027-03-31",
+      "rationale": "Debian ssl-cert snakeoil demo key shipped in the upstream postgres:16 base image; not a TrustFarm secret, not used for any TrustFarm TLS endpoint, and removed naturally when upstream removes the ssl-cert package. Never reference this key in deployment configuration."
+    }
+  ],
+  "misconfigurations": [
+    {
+      "target": "ops/images/postgres/Dockerfile",
+      "id": "DS-0002",
+      "expires": "2027-03-31",
+      "rationale": "Upstream postgres image intentionally starts its entrypoint as root to chown the pgdata volume, then drops privileges via the setpriv gosu wrapper to postgres before exec; the flattened image preserves this required entrypoint contract. No long-running root service is exposed."
+    },
+    {
+      "target": "ops/images/mosquitto/Dockerfile",
+      "id": "DS-0002",
+      "expires": "2027-03-31",
+      "rationale": "Upstream eclipse-mosquitto image starts its entrypoint as root to fix data volume ownership before launching the broker as the mosquitto user; the broker runtime is unprivileged (uid 1883) and the container has no host bind mounts."
+    },
+    {
+      "target": "ops/images/clamav/Dockerfile",
+      "id": "DS-0002",
+      "expires": "2027-03-31",
+      "rationale": "Upstream clamav/clamav image entrypoint runs as root to prepare/update signature volume ownership and drop to the clamav user for clamd/freshclam; the daemon is private to the Compose network with no published ports."
+    }
+  ],
+  "sast": [
+    {
+      "tool": "semgrep",
+      "rule_id": "python.cryptography.security.insufficient-ec-key-size.insufficient-ec-key-size",
+      "path": "backend/app/push.py",
+      "expires": "2027-03-31",
+      "rationale": "RFC 8291 Web Push aes128gcm mandates ECDH P-256 for application-server key agreement; changing curves would break Web Push interoperability. Triage: protocol-required, not a vulnerability."
+    }
+  ]
+}

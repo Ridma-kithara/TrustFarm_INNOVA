@@ -70,6 +70,26 @@ class ChatHub:
     def is_online(self, org_id: int, user_id: int) -> bool:
         return bool(self._connections.get((org_id, user_id)))
 
+    def connection_count(self, org_id: Optional[int] = None,
+                         user_id: Optional[int] = None) -> int:
+        if org_id is not None and user_id is not None:
+            return len(self._connections.get((org_id, user_id), ()))
+        total = 0
+        for (oid, uid), bucket in self._connections.items():
+            if org_id is not None and oid != org_id:
+                continue
+            if user_id is not None and uid != user_id:
+                continue
+            total += len(bucket)
+        return total
+
+    def stats(self) -> dict[str, int]:
+        return {
+            "connections": sum(len(b) for b in self._connections.values()),
+            "online_users": len(self._connections),
+            "orgs": len({org_id for org_id, _ in self._connections}),
+        }
+
     async def send_to_users(self, org_id: int, user_ids: list[int],
                             payload: dict[str, Any], exclude_ws: Optional[WebSocket] = None) -> None:
         targets: list[Connection] = []

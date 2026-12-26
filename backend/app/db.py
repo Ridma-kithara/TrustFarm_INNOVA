@@ -5,8 +5,38 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from .config import settings
 
-engine = create_engine(settings.database_url, pool_pre_ping=True, pool_size=10, max_overflow=20)
+engine = create_engine(
+    settings.database_url,
+    pool_pre_ping=True,
+    pool_size=settings.db_pool_size,
+    max_overflow=settings.db_max_overflow,
+    pool_timeout=settings.db_pool_timeout_seconds,
+    pool_recycle=settings.db_pool_recycle_seconds,
+)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+
+def pool_stats() -> dict:
+    """Return non-sensitive SQLAlchemy pool counters for health/metrics endpoints."""
+    pool = engine.pool
+    stats: dict[str, object] = {"pool_class": type(pool).__name__}
+    for key, fn in (("checked_out", "checkedout"), ("checked_in", "checkedin"),
+                    ("overflow", "overflow"), ("size", "size")):
+        getter = getattr(pool, fn, None)
+        if callable(getter):
+            try:
+                stats[key] = int(getter())
+            except Exception:
+                stats[key] = None
+    # SQLAlchemy reports negative overflow while the pool is below its base size;
+    # expose the current overflow connections as a non-negative gauge.
+    if isinstance(stats.get("overflow"), int):
+        stats["overflow"] = max(0, stats["overflow"])
+    max_overflow = getattr(pool, "_max_overflow", None)
+    if isinstance(max_overflow, int):
+        stats["max_overflow"] = max(0, max_overflow)
+        stats["capacity"] = (stats.get("size") or 0) + stats["max_overflow"]
+    return stats
 
 
 class Base(DeclarativeBase):

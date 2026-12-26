@@ -12,6 +12,10 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg2://trustfarm:trustfarm@localhost:5432/trustfarm"
     migration_database_url: Optional[str] = None
     app_db_password: str = "trustfarm_app_dev_pass"
+    db_pool_size: int = 10
+    db_max_overflow: int = 20
+    db_pool_timeout_seconds: int = 30
+    db_pool_recycle_seconds: int = 1800
     ai_url: str = "http://localhost:8001"
     jwt_secret: str = "dev-secret-change-me"
     jwt_hours: int = 12
@@ -91,12 +95,26 @@ class Settings(BaseSettings):
     clamav_timeout_seconds: float = 20.0
     clamav_fail_closed: bool = True
     clamav_require_clean_download: bool = True
+    # ClamAV signature database is mounted read-only from the clamavdata volume.
+    # Readiness reports stale/missing signatures when CLAMAV_ENABLED is true.
+    clamav_db_dir: str = "/var/lib/clamav"
+    clamav_signature_max_age_hours: float = 72.0
+    clamav_signature_check_enabled: bool = True
     quarantine_dir: str = "/var/lib/trustfarm/quarantine"
+    quarantine_min_free_mb: int = 256
+    quarantine_max_bytes: int = 2 * 1024 * 1024 * 1024
+    media_min_free_mb: int = 128
+
+    # Chat WebSocket resource limits (defence against abandoned/half-open sockets).
+    ws_idle_timeout_seconds: float = 150.0
+    ws_auth_recheck_seconds: float = 30.0
+    ws_max_connections_per_user: int = 16
 
     # Push notification provider architecture. Providers stay disabled until their
     # server-side credentials are configured; queued deliveries record their state.
     push_worker_enabled: bool = True
     push_worker_interval_seconds: int = 5
+    push_worker_max_staleness_seconds: int = 60
     push_max_attempts: int = 5
     push_retry_base_seconds: int = 30
     push_max_devices_per_user: int = 25

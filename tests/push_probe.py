@@ -19,7 +19,10 @@ from sqlalchemy import delete, select
 
 from app import push
 from app.db import SessionLocal, set_context
-from app.models import Notification, NotificationDelivery, NotificationPreference, PushDevice
+from app.models import (
+    Membership, Notification, NotificationDelivery, NotificationPreference,
+    Organization, PushDevice,
+)
 
 cfg = json.loads(sys.argv[1])
 ORG = int(cfg["org_id"])
@@ -177,6 +180,11 @@ def main() -> dict:
             snap_data = {c: getattr(snap, c) for c in (
                 "alert_severity_min", "quiet_hours", "email_enabled", "push_enabled",
                 "sms_enabled", "categories", "timezone")}
+        mem_snap = db.scalar(select(Membership).where(
+            Membership.org_id == ORG, Membership.user_id == USER))
+        mem_status_snap = mem_snap.status if mem_snap is not None else None
+        org_snap = db.get(Organization, ORG)
+        org_status_snap = org_snap.status if org_snap is not None else None
     finally:
         db.close()
 
@@ -331,9 +339,103 @@ def main() -> dict:
         assert row["last_error"] == "ownership_mismatch" and not p7.calls
         out["ownership_mismatch_cancelled"] = True
 
+        # J. Suspended membership cancels queued delivery (lifecycle race protection).
+        d_mem = make_device("web", "membership suspended web")
+        activate_only(d_mem)
+        n11 = make_notif("task_assigned", "Suspended member", "body", "warning", BASE)
+        db = new_db()
+        try:
+            m = db.scalar(select(Membership).where(
+                Membership.org_id == ORG, Membership.user_id == USER))
+            assert m is not None, "probe requires an existing membership"
+            m.status = "suspended"
+            db.commit()
+        finally:
+            db.close()
+        p8 = FakeProvider()
+        res = process(p8, BASE)
+        row = deliv(n11, d_mem)[0]
+        assert res["cancelled"] >= 1 and row["status"] == "cancelled", (res, row)
+        assert row["last_error"] == "membership_inactive" and not p8.calls, (row, p8.calls)
+        out["membership_inactive_cancelled"] = True
+        db = new_db()
+        try:
+            m = db.scalar(select(Membership).where(
+                Membership.org_id == ORG, Membership.user_id == USER))
+            m.status = mem_status_snap
+            db.commit()
+        finally:
+            db.close()
+
+        # K. Suspended/closed org cancels queued delivery for members; closing org
+        # cancels delivery to non-owner members (owner retains access during cooling-off).
+        for status_name, expected_error in (("suspended", "organization_inactive"),
+                                            ("closing", "organization_closing"),
+                                            ("closed", "organization_inactive")):
+            d_org = make_device("web", f"org {status_name} web")
+            activate_only(d_org)
+            n_org = make_notif("task_assigned", f"Org {status_name}", "body", "warning", BASE)
+            db = new_db()
+            try:
+                org = db.get(Organization, ORG)
+                org.status = status_name
+                db.commit()
+            finally:
+                db.close()
+            p_org = FakeProvider()
+            res = process(p_org, BASE)
+            row = deliv(n_org, d_org)[0]
+            assert res["cancelled"] >= 1 and row["status"] == "cancelled", (status_name, res, row)
+            assert row["last_error"] == expected_error and not p_org.calls, (status_name, row)
+            db = new_db()
+            try:
+                org = db.get(Organization, ORG)
+                org.status = org_status_snap
+                db.commit()
+            finally:
+                db.close()
+        out["org_inactive_cancelled"] = True
+
+        # L. Offboarding helper wipes tokens and cancels queued deliveries immediately.
+        d_wipe = make_device("web", "offboarded web")
+        activate_only(d_wipe)
+        n_wipe = make_notif("system", "Offboarded user", "body", "info", BASE)
+        db = new_db()
+        try:
+            revoked = push.revoke_push_access(
+                db, org_id=ORG, user_id=USER, reason="membership_revoked")
+            db.commit()
+        finally:
+            db.close()
+        assert revoked["devices_revoked"] >= 1 and revoked["deliveries_cancelled"] >= 1, revoked
+        dev = get_device(d_wipe)
+        assert dev.revoked_at is not None and dev.enabled is False, (dev.revoked_at, dev.enabled)
+        assert dev.token == "" and dev.p256dh is None and dev.auth_secret is None
+        row = deliv(n_wipe, d_wipe)[0]
+        assert row["status"] == "cancelled" and row["last_error"] == "membership_revoked", row
+        p_wipe = FakeProvider()
+        res = process(p_wipe, BASE)
+        assert not p_wipe.calls and not any(res.values()), (res, p_wipe.calls)
+        out["offboarding_revokes_push_access"] = True
+
         out["ok"] = True
         return out
     finally:
+        # Restore any temporary membership/org status mutations before cleanup.
+        db = new_db()
+        try:
+            if mem_status_snap is not None:
+                m = db.scalar(select(Membership).where(
+                    Membership.org_id == ORG, Membership.user_id == USER))
+                if m is not None and m.status != mem_status_snap:
+                    m.status = mem_status_snap
+            if org_status_snap is not None:
+                org = db.get(Organization, ORG)
+                if org is not None and org.status != org_status_snap:
+                    org.status = org_status_snap
+            db.commit()
+        finally:
+            db.close()
         # Remove every synthetic row and restore the real preference snapshot.
         db = new_db()
         try:
